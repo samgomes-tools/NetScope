@@ -1,0 +1,79 @@
+name: Lançamento (AppImage)
+
+# Publicar uma versão nova:
+#   1. suba VERSION em netscope/__init__.py e descreva as novidades no CHANGELOG.md
+#   2. git tag v1.4.0 && git push origin v1.4.0
+# O workflow monta o AppImage, cria o lançamento no GitHub e anexa o AppImage e o .sha256.
+# Os NetScope já instalados encontram a versão nova sozinhos e se atualizam.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag a publicar (ex.: v1.4.0). Precisa bater com VERSION em netscope/__init__.py"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04  # glibc mais antiga = AppImage roda em mais distros
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Conferir versão
+        run: |
+          VER=$(python3 -c "import re;print(re.search(r'VERSION = \"([^\"]+)\"', open('netscope/__init__.py').read()).group(1))")
+          echo "VERSION=$VER" >> "$GITHUB_ENV"
+          if [ "v$VER" != "$TAG" ]; then
+            echo "::error::A tag $TAG não bate com VERSION=$VER em netscope/__init__.py"; exit 1
+          fi
+
+      - name: Ferramentas de empacotamento
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools zstd libxcb-cursor0 libxcb-image0 libxcb-render-util0 libxcb-util1 \
+            libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+
+      - name: Testes
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python3 -m pip install --user pyside6-essentials pytest
+          python3 -m pytest -q tests
+
+      - name: Montar o AppImage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: packaging/build-appimage.sh dist
+
+      - name: Notas do lançamento
+        run: |
+          python3 - <<'PY'
+          import os, re
+          ver = os.environ["VERSION"]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[?v?{re.escape(ver)}\]?.*?$(.*?)(?=^## |\Z)", text, re.S | re.M)
+          notes = (m.group(1).strip() if m else f"NetScope {ver}")
+          notes += ("\n\n---\n**Instalação:** baixe o `NetScope-" + ver + "-x86_64.AppImage`, marque como executável "
+                    "(`chmod +x`) e abra. Quem já usa o NetScope recebe esta versão automaticamente.")
+          open("release-notes.md", "w", encoding="utf-8").write(notes)
+          PY
+
+      - name: Publicar no GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.AppImage dist/*.sha256 --clobber
+          else
+            gh release create "$TAG" dist/*.AppImage dist/*.sha256 --title "NetScope $VERSION" \
+              --notes-file release-notes.md --verify-tag
+          fi

@@ -6,9 +6,11 @@ from PySide6.QtGui import QPainter, QFont, QFontMetrics, QColor, QPen
 from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QTreeWidget, QTreeWidgetItem, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QScrollArea, QGridLayout, QHeaderView, QAbstractItemView, QLayout, QMenu, QFrame)
 
-from scopekit.ui import btn, label, section, clear_layout
+from scopekit import anim
+from scopekit.ui import btn, label, section, clear_layout, tx
 from . import icons
 from .scanner import sort_key
+from scopekit.theme import c as tc, css
 
 COLS = ["", "NOME", "IP", "FABRICANTE", "MAC", "LATÊNCIA", "SERVIÇOS", "COMENTÁRIO", "TIPO", "MODELO", "VISTO 1ª VEZ"]
 C_STATUS, C_NAME, C_IP, C_VENDOR, C_MAC, C_LAT, C_SERV, C_COMMENT, C_KIND, C_MODEL, C_FIRST = range(11)
@@ -20,8 +22,8 @@ ROLE_SORT = Qt.UserRole + 1
 
 
 ROLE_PILLS = Qt.UserRole + 7
-PILL_COLORS = {"web": "#47bfff", "remote": "#a4d007", "files": "#c792ea", "print": "#ffcf6b", "media": "#ff8a65",
-               "other": "#8f98a0"}
+PILL_COLORS = {"web": tc("#47bfff"), "remote": tc("#a4d007"), "files": tc("#c792ea"), "print": tc("#ffcf6b"), "media": tc("#ff8a65"),
+               "other": tc("#8f98a0")}
 _PILL_KIND = {"HTTP": "web", "HTTPS": "web", "Proxmox": "web", "Webmin": "web", "Plex": "media",
               "RDP": "remote", "VNC": "remote", "SSH": "remote", "Telnet": "remote",
               "SMB": "files", "FTP": "files", "NFS": "files", "AFP": "files",
@@ -42,7 +44,7 @@ def service_pills(h):
 def latency_color(lat):
     if lat is None:
         return None
-    return "#a4d007" if lat < 20 else "#ffcf6b" if lat < 100 else "#ff6b6b"
+    return tc("#a4d007") if lat < 20 else tc("#ffcf6b") if lat < 100 else tc("#ff6b6b")
 
 
 class PillDelegate(QStyledItemDelegate):
@@ -71,7 +73,7 @@ class PillDelegate(QStyledItemDelegate):
             if x + w > r.right() - 2:
                 rest = len(pills) - i
                 more = f"+{rest}"
-                p.setPen(QColor("#8f98a0"))
+                p.setPen(QColor(tc("#8f98a0")))
                 p.drawText(QRectF(x, y, fm.horizontalAdvance(more) + 6, h), Qt.AlignVCenter | Qt.AlignLeft, more)
                 break
             c = QColor(col)
@@ -136,7 +138,7 @@ class HostTree(QTreeWidget):
         self.tree_id = tree_id
         cols = COLS + ([extra_col] if extra_col else [])
         self.setColumnCount(len(cols))
-        self.setHeaderLabels(cols)
+        self.setHeaderLabels([tx(x) for x in cols])
         self.setRootIsDecorated(True)
         self.setAlternatingRowColors(True)
         self.setUniformRowHeights(True)
@@ -244,11 +246,11 @@ class HostTree(QTreeWidget):
             f = QFont(self.font())
             f.setPointSizeF(f.pointSizeF() + 3)
             p.setFont(f)
-            p.setPen(QColor("#8f98a0"))
+            p.setPen(QColor(tc("#8f98a0")))
             p.drawText(QRectF(r.x(), r.center().y() - 40, r.width(), 30), Qt.AlignCenter, title)
             f.setPointSizeF(f.pointSizeF() - 3)
             p.setFont(f)
-            p.setPen(QColor("#5f6b78"))
+            p.setPen(QColor(tc("#5f6b78")))
             p.drawText(QRectF(r.x() + 40, r.center().y() - 8, r.width() - 80, 40), Qt.AlignHCenter | Qt.TextWordWrap, sub)
             p.end()
 
@@ -327,8 +329,8 @@ class HostTree(QTreeWidget):
             elif c == C_LAT and latency_color(h.latency):
                 it.setForeground(c, QColor(latency_color(h.latency)))
             elif c == C_NAME:
-                it.setForeground(c, QColor("#ff8a8a") if h.conflict else
-                                 QColor("#ffffff") if h.name or h.is_self else QColor("#8f98a0"))
+                it.setForeground(c, QColor(tc("#ff8a8a")) if h.conflict else
+                                 QColor(tc("#ffffff")) if h.name or h.is_self else QColor(tc("#8f98a0")))
             else:
                 it.setData(c, Qt.ForegroundRole, None)
         f = it.font(C_NAME)
@@ -464,7 +466,10 @@ class SidePanel(QScrollArea):
         self.set_host(None)
 
     def set_host(self, h):
+        changed = (self.host is None) != (h is None) or (h is not None and self.host is not None and h.ip != self.host.ip)
         self.host = h
+        if changed:
+            anim.fade_in(self.widget(), anim.SHORT)
         clear_layout(self.lay)
         if h is None:
             self.lay.addStretch(1)
@@ -494,8 +499,8 @@ class SidePanel(QScrollArea):
         sub = h.kind_text + (f" · {h.model}" if h.model and h.model.lower() not in (h.name or "").lower() else "")
         sl = label(sub, muted=True)
         col.addWidget(sl)
-        stc = {"on": "#a4d007", "new": "#66c0f4", "arp": "#ffcf6b", "off": "#8f98a0"}[host_state(h)]
-        badge = "  <span style='background:#1c2f44; color:#66c0f4; font-weight:700'>&nbsp;NOVO&nbsp;</span>" if h.is_new else ""
+        stc = {"on": tc("#a4d007"), "new": tc("#66c0f4"), "arp": tc("#ffcf6b"), "off": tc("#8f98a0")}[host_state(h)]
+        badge = css("  <span style='background:#1c2f44; color:#66c0f4; font-weight:700'>&nbsp;NOVO&nbsp;</span>") if h.is_new else ""
         st = QLabel(f"<span style='color:{stc}'>●&nbsp; {state_text(h)}</span>{badge}")
         st.setTextFormat(Qt.RichText)
         st.setWordWrap(True)
@@ -528,11 +533,11 @@ class SidePanel(QScrollArea):
 
         if h.conflict:
             box = QWidget()
-            box.setStyleSheet("background:#3a1c1c; border:1px solid #8f2424;")
+            box.setStyleSheet(css("background:#3a1c1c; border:1px solid #8f2424;"))
             bl = QVBoxLayout(box)
             bl.setContentsMargins(12, 10, 12, 10)
             t1 = QLabel("⚠  CONFLITO DE IP")
-            t1.setStyleSheet("color:#ff6b6b; font-weight:700; border:none; background:transparent;")
+            t1.setStyleSheet(css("color:#ff6b6b; font-weight:700; border:none; background:transparent;"))
             bl.addWidget(t1)
             from . import oui
             txt = f"{len(h.conflict)} aparelhos estão usando {h.ip} ao mesmo tempo:<br>" + "<br>".join(
@@ -543,7 +548,7 @@ class SidePanel(QScrollArea):
             t2.setWordWrap(True)
             t2.setTextFormat(Qt.RichText)
             t2.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            t2.setStyleSheet("color:#ffb3b3; border:none; background:transparent;")
+            t2.setStyleSheet(css("color:#ffb3b3; border:none; background:transparent;"))
             bl.addWidget(t2)
             self.lay.addWidget(box)
 
@@ -606,7 +611,7 @@ class SidePanel(QScrollArea):
                     v.setMinimumWidth(38)
                     v.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
                     if su["pct"] < 15:
-                        v.setStyleSheet("color:#ff6b6b; font-weight:700;")
+                        v.setStyleSheet(css("color:#ff6b6b; font-weight:700;"))
                     row.addWidget(v)
                 else:
                     row.addWidget(label(su["state"] or "—", muted=True), 1)
@@ -735,5 +740,5 @@ def build_menu(parent, h, is_fav, emit):
 def hline():
     f = QFrame()
     f.setFrameShape(QFrame.HLine)
-    f.setStyleSheet("color: #2a3f5a;")
+    f.setStyleSheet(css("color: #2a3f5a;"))
     return f

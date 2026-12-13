@@ -11,11 +11,12 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QProgressBar, QTreeWidget, QTreeWidgetItem,
                                QAbstractItemView, QLabel, QFileDialog, QScrollArea, QLayout)
 
-from scopekit.ui import btn, label, section, repolish, ask, clear_layout
+from scopekit.ui import btn, label, section, repolish, ask, clear_layout, tx
 from .. import conntest, db
 from .monitor import Card
+from scopekit.theme import c as tc, css
 
-LV = {"ok": ("#a4d007", "✓"), "warn": ("#ffcf6b", "⚠"), "error": ("#ff6b6b", "✕")}
+LV = {"ok": (tc("#a4d007"), "✓"), "warn": (tc("#ffcf6b"), "⚠"), "error": (tc("#ff6b6b"), "✕")}
 
 
 class _Br(QObject):
@@ -27,9 +28,9 @@ def _fmt_ping(p):
     if not p or "sent" not in p:
         return "—", "", None
     if p["recv"] == 0:
-        return "Sem resposta", f"{p['sent']} pacotes perdidos", "#ff6b6b"
+        return "Sem resposta", f"{p['sent']} pacotes perdidos", tc("#ff6b6b")
     bad = p["loss"] >= 2 or (p["jitter"] or 0) > 15
-    col = "#ff6b6b" if bad else "#a4d007"
+    col = tc("#ff6b6b") if bad else tc("#a4d007")
     avg = "< 1 ms" if p["avg"] < 1 else f"{p['avg']:.0f} ms"
     return avg, ("por TCP · " if p.get("tcp") else "") + f"oscilação {p['jitter'] or 0:.0f} ms · perda {p['loss']:.0f}%", col
 
@@ -76,7 +77,7 @@ def dns_lines(rep):
         if first["name"].startswith("Roteador") and who:
             main = who
     lines.append(f"<span style='color:#5f6b78'>fonte: {html.escape(rep.get('source', ''))}</span>")
-    return main, "<br>".join(lines)
+    return main, css("<br>".join(lines))
 
 
 class ConnPage(QScrollArea):
@@ -150,7 +151,7 @@ class ConnPage(QScrollArea):
         hr.addWidget(btn("✕ Apagar histórico", "tool", self.clear))
         bl.addLayout(hr)
         self.hist = QTreeWidget()
-        self.hist.setHeaderLabels(["DATA", "PROVEDOR", "REDE INTERNA", "INTERNET", "DNS", "CONEXÃO", "DIAGNÓSTICO"])
+        self.hist.setHeaderLabels([tx(x) for x in ["DATA", "PROVEDOR", "REDE INTERNA", "INTERNET", "DNS", "CONEXÃO", "DIAGNÓSTICO"]])
         self.hist.setRootIsDecorated(False)
         self.hist.setAlternatingRowColors(True)
         self.hist.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -215,16 +216,16 @@ class ConnPage(QScrollArea):
         d = r.get("dns")
         if d and "ms" in d:
             if d["ms"] is None:
-                self.c_dns.set("Falhou", "nomes não resolvem", "#ff6b6b")
+                self.c_dns.set("Falhou", "nomes não resolvem", tc("#ff6b6b"))
             else:
                 self.c_dns.set(f"{d['ms']:.0f} ms", f"{d['total'] - d['fails']}/{d['total']} nomes resolvidos",
-                               "#ffcf6b" if d["ms"] > 300 else "#a4d007")
+                               tc("#ffcf6b") if d["ms"] > 300 else tc("#a4d007"))
         else:
             self.c_dns.set("—", "")
         name, sub = provider_text(r.get("provider"))
-        self.c_isp.set(name, sub, "#66c0f4" if not (r.get("provider") or {}).get("error") and r.get("provider") else None)
+        self.c_isp.set(name, sub, tc("#66c0f4") if not (r.get("provider") or {}).get("error") and r.get("provider") else None)
         main, sub = dns_lines(r.get("dns_servers"))
-        self.c_dnsu.set(main, sub, "#66c0f4" if r.get("dns_servers") else None)
+        self.c_dnsu.set(main, sub, tc("#66c0f4") if r.get("dns_servers") else None)
 
     def show_result(self, r):
         clear_layout(self.vl)

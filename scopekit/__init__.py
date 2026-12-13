@@ -1,4 +1,5 @@
-"""scopekit 1.0.1 — base visual e utilitários comuns aos apps *Scope de Samuel Gomes."""
-from . import theme, ui, distro  # noqa: F401
+"""scopekit 1.1.0 — base visual e utilitários comuns aos apps *Scope de Samuel Gomes."""
+from . import theme, ui, distro, anim
 
-__version__ = "1.0.1"
+__all__ = ["theme", "ui", "distro", "anim"]
+__version__ = "1.1.0"

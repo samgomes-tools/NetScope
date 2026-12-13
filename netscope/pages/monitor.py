@@ -8,11 +8,13 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTreeWidget, QTreeWidgetItem, QComboBox, QSplitter,
                                QAbstractItemView, QSpinBox, QLineEdit, QCheckBox, QGridLayout, QFileDialog, QLabel)
 
-from scopekit.ui import btn, label, section, vsep, repolish, ask, message, ScopeDialog, clear_layout
+from scopekit.ui import btn, label, section, vsep, repolish, ask, message, ScopeDialog, clear_layout, tx
 from .. import monitor as M, net, store, oui, icons, notifier
 from ..advanced import HELPER
+from scopekit import theme
+from scopekit.theme import c as tc, css
 
-LEVEL = {"error": ("#ff6b6b", "conflict"), "warn": ("#ffcf6b", "arp"), "ok": ("#a4d007", "on"), "info": ("#66c0f4", "new")}
+LEVEL = {"error": (tc("#ff6b6b"), "conflict"), "warn": (tc("#ffcf6b"), "arp"), "ok": (tc("#a4d007"), "on"), "info": (tc("#66c0f4"), "new")}
 KIND_TXT = {"favorito": "Favorito", "roteador": "Roteador", "internet": "Internet", "novo": "Aparelho novo",
             "conflito": "Conflito de IP", "dhcp": "DHCP", "mac": "Troca de aparelho", "monitor": "Monitor"}
 FILTERS = [("Todos os eventos", None), ("Quedas e retornos", ("favorito", "roteador", "internet")),
@@ -44,8 +46,13 @@ class Card(QWidget):
         self.value.setText(value)
         self.value.setStyleSheet(f"color:{color};" if color else "")
         self.sub.setText(sub)
-        accent = color if color and color != "#ffffff" else "#2a3f5a"
-        self.setStyleSheet(f"#Card {{ border-left: 3px solid {accent}; }}")
+        accent = color if color and color != tc("#ffffff") else None
+        if theme.is_breeze():
+            # no Breeze: contorno inteiro levemente tingido com a cor do estado
+            P = theme.pal()
+            self.setStyleSheet(f"#Card {{ border: 1px solid {theme.mix(P['border'], accent, 0.65)}; }}" if accent else "")
+        else:
+            self.setStyleSheet(f"#Card {{ border-left: 3px solid {accent or tc('#2a3f5a')}; }}")
 
 
 class MonitorPage(QWidget):
@@ -119,7 +126,7 @@ class MonitorPage(QWidget):
         hr.addWidget(self.filter)
         ll.addLayout(hr)
         self.events = QTreeWidget()
-        self.events.setHeaderLabels(["", "QUANDO", "TIPO", "EVENTO", "DETALHES"])
+        self.events.setHeaderLabels([tx(x) for x in ["", "QUANDO", "TIPO", "EVENTO", "DETALHES"]])
         self.events.setRootIsDecorated(False)
         self.events.setAlternatingRowColors(True)
         self.events.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -180,7 +187,7 @@ class MonitorPage(QWidget):
                 nxt = f"próxima varredura em {left // 60}:{left % 60:02d}"
             last = time.strftime("%H:%M", time.localtime(m.last_cycle["ts"])) if m.last_cycle else "—"
             self.state.setText(f"● Ativo em {m.range_text()} · a cada {cfg['interval_min']} min · última {last} · {nxt}")
-            self.state.setStyleSheet("color:#a4d007;")
+            self.state.setStyleSheet(css("color:#a4d007;"))
         else:
             self.toggle_b.setText("▶  INICIAR MONITOR")
             self.toggle_b.setProperty("kind", "green")
@@ -194,8 +201,8 @@ class MonitorPage(QWidget):
                 return "…", "medindo", None
             if d["online"]:
                 lat = d.get("lat")
-                return "Online", (f"{lat:.0f} ms" if lat is not None else "responde") + _since(d), "#a4d007"
-            return "Fora do ar", _since(d, "há"), "#ff6b6b"
+                return "Online", (f"{lat:.0f} ms" if lat is not None else "responde") + _since(d), tc("#a4d007")
+            return "Fora do ar", _since(d, "há"), tc("#ff6b6b")
 
         v, s, c = st(m.inet)
         self.c_inet.set(v, s, c)
@@ -205,7 +212,7 @@ class MonitorPage(QWidget):
         on = sum(1 for k, x in m.fav_state.items() if x.get("online"))
         off = [x for x in m.fav_state.values() if x.get("online") is False]
         self.c_fav.set(f"{on}/{len(favs)}" if favs else "—", (f"{len(off)} fora do ar" if off else "todos online")
-                       if favs else "nenhum favorito", "#ff6b6b" if off else "#a4d007" if favs else None)
+                       if favs else "nenhum favorito", tc("#ff6b6b") if off else tc("#a4d007") if favs else None)
         if m.last_cycle:
             self.c_net.set(str(m.last_cycle["alive"]), f"na varredura das {time.strftime('%H:%M', time.localtime(m.last_cycle['ts']))}")
         else:
@@ -217,20 +224,20 @@ class MonitorPage(QWidget):
         if bad:
             probs.append(f"{len(bad)} DHCP não autorizado")
         if probs:
-            self.c_sec.set("Atenção", " · ".join(probs), "#ff6b6b")
+            self.c_sec.set("Atenção", " · ".join(probs), tc("#ff6b6b"))
         elif HELPER.active and (m.last_cycle or m.last_dhcp):
-            self.c_sec.set("OK", "sem conflitos" + (" · DHCP ok" if m.last_dhcp else ""), "#a4d007")
+            self.c_sec.set("OK", "sem conflitos" + (" · DHCP ok" if m.last_dhcp else ""), tc("#a4d007"))
         else:
             self.c_sec.set("—", "precisa do modo avançado" if not HELPER.active else "aguardando varredura")
         # modo avançado
         if HELPER.active:
             how = "app rodando como administrador" if HELPER.local else "autorizado nesta sessão"
-            self.adv_text.setText(f"<b style='color:#a4d007'>✓ Modo avançado ativo</b> ({how}): conflito de IP e "
-                                  "servidores DHCP estão sendo verificados.")
+            self.adv_text.setText(css(f"<b style='color:#a4d007'>✓ Modo avançado ativo</b> ({how}): conflito de IP e "
+                                  "servidores DHCP estão sendo verificados."))
             self.adv_b.hide()
         else:
             av = HELPER.availability()
-            extra = "" if av == "ok" else f" <span style='color:#ffcf6b'>{av}</span>"
+            extra = "" if av == "ok" else css(f" <span style='color:#ffcf6b'>{av}</span>")
             self.adv_text.setText("<b>Modo avançado desativado.</b> Para detectar <b>conflito de IP</b> e "
                                   "<b>servidor DHCP sobrando</b> o NetScope precisa da senha de administrador "
                                   "(uma vez por sessão)." + extra)
@@ -266,12 +273,12 @@ class MonitorPage(QWidget):
             ok = o["server"] in auth
             w = QWidget()
             w.setObjectName("Card")
-            w.setStyleSheet("" if ok else "#Card { border:1px solid #8f2424; background:#2a1a1e; }")
+            w.setStyleSheet(css("" if ok else "#Card { border:1px solid #8f2424; background:#2a1a1e; }"))
             v = QVBoxLayout(w)
             v.setContentsMargins(10, 8, 10, 8)
             v.setSpacing(2)
             t = QLabel(("✓ " if ok else "⚠ ") + o["server"] + ("  ·  autorizado" if ok else "  ·  NÃO AUTORIZADO"))
-            t.setStyleSheet(f"color:{'#a4d007' if ok else '#ff6b6b'}; font-weight:700; border:none; background:transparent;")
+            t.setStyleSheet(f"color:{'#a4d007' if ok else tc("#ff6b6b")}; font-weight:700; border:none; background:transparent;")
             v.addWidget(t)
             mac = o.get("src_mac", "")
             det = f"{mac.upper()} · {oui.vendor(mac) or 'fabricante desconhecido'}<br>Oferece {o.get('yiaddr')} · " \

@@ -4,11 +4,12 @@ import sys
 import time
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QFileDialog, QLineEdit)
 
 import scopekit
-from scopekit.ui import btn, label, message, ask, repolish, ScopeDialog
+from scopekit import anim, theme
+from scopekit.ui import btn, label, message, ask, repolish, ScopeDialog, tx
 from . import icons, store, deps, export, actions, net, scanner
 from .dialogs import (LabelDialog, PortScanDialog, ShutdownDialog, WolDialog, ping_dialog, trace_dialog)
 from .pages.scan import ScanPage
@@ -19,11 +20,12 @@ from .pages.conn import ConnPage
 from .monitor import Monitor
 from .advanced import HELPER
 from .pages.about import AboutDialog
+from .update_ui import Updater, UpdateBar, open_prefs, should_auto_check
 
 
 class Pill(QLabel):
     def __init__(self, on_click):
-        super().__init__("PRONTO")
+        super().__init__(tx("PRONTO"))
         self.setProperty("kind", "pill")
         self.setProperty("state", "ok")
         self.setCursor(Qt.PointingHandCursor)
@@ -159,7 +161,7 @@ class MainWindow(QMainWindow):
         lg = QLabel()
         lg.setPixmap(icons.logo_pixmap(34))
         hl.addWidget(lg)
-        nm = QLabel("NETSCOPE")
+        nm = QLabel("NetScope" if theme.is_breeze() else "NETSCOPE")
         nm.setObjectName("AppName")
         hl.addWidget(nm)
         hl.addSpacing(22)
@@ -170,6 +172,7 @@ class MainWindow(QMainWindow):
             hl.addWidget(b)
         self.about_b = btn("SOBRE", "nav", self.show_about, tip="Sobre o NetScope")
         hl.addWidget(self.about_b)
+        self.nav_ind = anim.TabIndicator(head)
         self.badge = QLabel(self.nav["mon"])
         self.badge.setObjectName("Badge")
         self.badge.hide()
@@ -179,9 +182,20 @@ class MainWindow(QMainWindow):
         hl.addSpacing(8)
         self.refresh_b = btn("⟳ ATUALIZAR", None, self.refresh_current)
         hl.addWidget(self.refresh_b)
+        self.prefs_b = btn("⚙", "tool", lambda: open_prefs(self), tip="Preferências: tema, animações e atualizações")
+        self.prefs_b.setFixedWidth(38)
+        hl.addWidget(self.prefs_b)
         v.addWidget(head)
 
-        self.stack = QStackedWidget()
+        self.updater = Updater(self)
+        self.update_bar = UpdateBar(self)
+        self.updater.found.connect(self.update_bar.show_found)
+        self.updater.progress.connect(self.update_bar.show_progress)
+        self.updater.installed.connect(self.update_bar.show_installed)
+        self.updater.failed.connect(self.update_bar.show_failed)
+        v.addWidget(self.update_bar)
+
+        self.stack = anim.AnimatedStack()
         v.addWidget(self.stack, 1)
         self.setCentralWidget(root)
 
@@ -199,12 +213,11 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(self.pages[k])
 
         self._toast = QLabel(self)
-        self._toast.setStyleSheet("background:#3d4450; color:#ffffff; padding:8px 16px; border:1px solid #4e5664;"
-                                  " font-weight:600;")
+        self._toast.setObjectName("Toast")
         self._toast.hide()
         self._toast_t = QTimer(self)
         self._toast_t.setSingleShot(True)
-        self._toast_t.timeout.connect(self._toast.hide)
+        self._toast_t.timeout.connect(lambda: anim.fade_out(self._toast, anim.LONG))
 
         geo = s.get("geometry")
         if geo:
@@ -221,6 +234,8 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(1200, self.monitor_page.enable_advanced)
         if mcfg.get("enabled"):
             QTimer.singleShot(3000, self.monitor.start)
+        if should_auto_check():
+            QTimer.singleShot(4000, lambda: self.updater.check(auto=True))
 
     # ------------------------------------------------------------------
     def is_fav(self, h):
@@ -259,6 +274,7 @@ class MainWindow(QMainWindow):
         for k, b in self.nav.items():
             b.setProperty("active", "true" if k == key else "false")
             repolish(b)
+        self.nav_ind.move_to(self.nav[key], animate=self.isVisible())
         self.refresh_b.setVisible(key in ("scan", "diag", "mon"))
 
     def refresh_current(self):
@@ -271,7 +287,7 @@ class MainWindow(QMainWindow):
             self.monitor_page.check_now()
 
     def set_pill(self, text, state):
-        self.pill.setText(text)
+        self.pill.setText(tx(text))
         self.pill.setProperty("state", state)
         repolish(self.pill)
 
@@ -305,11 +321,15 @@ class MainWindow(QMainWindow):
         self.pill.on_click = lambda: self.go("diag")
 
     def toast(self, text):
+        was = self._toast.isVisible()
         self._toast.setText(text)
         self._toast.adjustSize()
         self._toast.move(self.width() - self._toast.width() - 24, self.height() - self._toast.height() - 44)
         self._toast.show()
         self._toast.raise_()
+        if not was:
+            # surge subindo e esmaecendo, como as notificações do Plasma
+            anim.fade_in(self._toast, anim.LONG, offset=14)
         self._toast_t.start(2600)
 
     def log(self, text):

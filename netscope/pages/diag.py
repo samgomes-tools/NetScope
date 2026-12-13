@@ -10,10 +10,11 @@ from scopekit.ui import btn, label, section, message, ask, clear_layout
 from .. import deps, net, probes, actions, isp, VERSION
 from ..dialogs import ConsoleDialog
 from ..advanced import HELPER
+from scopekit.theme import c as tc, css
 
-PING_TXT = {"socket": ("Ping direto, sem precisar de administrador", "#a4d007"),
-            "raw": ("Ping direto (rodando como administrador)", "#a4d007"),
-            "ping": ("Usando o comando ping (mais lento). O sistema não libera ping direto para usuários.", "#ffcf6b")}
+PING_TXT = {"socket": ("Ping direto, sem precisar de administrador", tc("#a4d007")),
+            "raw": ("Ping direto (rodando como administrador)", tc("#a4d007")),
+            "ping": ("Usando o comando ping (mais lento). O sistema não libera ping direto para usuários.", tc("#ffcf6b"))}
 
 
 class DiagPage(QScrollArea):
@@ -84,7 +85,7 @@ class DiagPage(QScrollArea):
             hr.addWidget(b)
         else:
             ok = label("✓ Tudo instalado", wrap=False)
-            ok.setStyleSheet("color:#a4d007; font-weight:700;")
+            ok.setStyleSheet(css("color:#a4d007; font-weight:700;"))
             hr.addWidget(ok)
         self.lay.addLayout(hr)
 
@@ -106,13 +107,13 @@ class DiagPage(QScrollArea):
             s.setForeground(Qt.green if d["found"] else (Qt.red if d["required"] else Qt.yellow))
             if d["found"]:
                 from PySide6.QtGui import QColor
-                s.setForeground(QColor("#a4d007"))
+                s.setForeground(QColor(tc("#a4d007")))
             elif d["required"]:
                 from PySide6.QtGui import QColor
-                s.setForeground(QColor("#ff6b6b"))
+                s.setForeground(QColor(tc("#ff6b6b")))
             else:
                 from PySide6.QtGui import QColor
-                s.setForeground(QColor("#ffcf6b"))
+                s.setForeground(QColor(tc("#ffcf6b")))
             t.setItem(r, 0, s)
             t.setItem(r, 1, QTableWidgetItem(d["found"] or d["key"]))
             t.setItem(r, 2, QTableWidgetItem(d["desc"]))

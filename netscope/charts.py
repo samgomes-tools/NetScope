@@ -7,8 +7,9 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout
 
 from scopekit.ui import btn, label, repolish
 from . import db
+from scopekit.theme import c as tc, css
 
-COL = {"up": QColor("#a4d007"), "down": QColor("#ff6b6b"), "mixed": QColor("#ffcf6b"), None: QColor("#2a3441")}
+COL = {"up": QColor(tc("#a4d007")), "down": QColor(tc("#ff6b6b")), "mixed": QColor(tc("#ffcf6b")), None: QColor(tc("#2a3441"))}
 PERIODS = {"24h": (86400, 96), "7d": (7 * 86400, 84), "30d": (30 * 86400, 90)}
 
 
@@ -49,7 +50,7 @@ class UptimeBar(QWidget):
         # latência
         top, bottom = bar_h + 10, h - 16
         lats = [lat for _, lat in self.data if lat is not None]
-        p.setPen(QPen(QColor("#223246"), 1))
+        p.setPen(QPen(QColor(tc("#223246")), 1))
         p.drawLine(QPointF(0, bottom), QPointF(w, bottom))
         if lats:
             mx = max(max(lats), 1.0)
@@ -66,17 +67,17 @@ class UptimeBar(QWidget):
                     started = True
                 else:
                     path.lineTo(x, y)
-            p.setPen(QPen(QColor("#66c0f4"), 1.6))
+            p.setPen(QPen(QColor(tc("#66c0f4")), 1.6))
             p.drawPath(path)
             f = QFont(self.font())
             f.setPointSizeF(7.5)
             p.setFont(f)
-            p.setPen(QColor("#8f98a0"))
+            p.setPen(QColor(tc("#8f98a0")))
             p.drawText(QRectF(0, top - 9, w, 12), Qt.AlignRight, f"latência máx. {mx:.0f} ms")
         f = QFont(self.font())
         f.setPointSizeF(7.5)
         p.setFont(f)
-        p.setPen(QColor("#8f98a0"))
+        p.setPen(QColor(tc("#8f98a0")))
         fmt = "%H:%M" if self.until - self.since <= 86400 else "%d/%m"
         p.drawText(QRectF(0, h - 13, w / 2, 13), Qt.AlignLeft, time.strftime(fmt, time.localtime(self.since)))
         p.drawText(QRectF(w / 2, h - 13, w / 2, 13), Qt.AlignRight, "agora")
@@ -111,7 +112,7 @@ class UptimeWidget(QWidget):
     def set_period(self, k):
         self.period = k
         for kk, b in self.btns.items():
-            b.setStyleSheet("color:#66c0f4; border-bottom:2px solid #1a9fff;" if kk == k else "")
+            b.setStyleSheet(css("color:#66c0f4; border-bottom:2px solid #1a9fff;" if kk == k else ""))
             repolish(b)
         secs, n = PERIODS[k]
         now = time.time()
@@ -123,7 +124,7 @@ class UptimeWidget(QWidget):
             parts.append("Ainda sem medições neste período.")
         else:
             pct = st["pct"]
-            col = "#a4d007" if pct >= 99 else "#ffcf6b" if pct >= 95 else "#ff6b6b"
+            col = tc("#a4d007") if pct >= 99 else tc("#ffcf6b") if pct >= 95 else tc("#ff6b6b")
             parts.append(f"<span style='color:{col}; font-weight:700; font-size:12pt'>{pct:.1f}%</span> disponível"
                          f" · medido por {fmt_h(st['covered'])}")
             if st["lat_avg"] is not None:

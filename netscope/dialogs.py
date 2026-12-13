@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QLineEdit, QSpinBox, QCheckBox, QGridLayout, QHBo
                                QAbstractItemView, QProgressBar, QLabel)
 
 from scopekit.ui import ScopeDialog, btn, label, section
+from scopekit.theme import css
 from . import probes, actions
 
 
@@ -190,10 +191,10 @@ class ConsoleDialog(ScopeDialog):
         self.stop_b.setEnabled(False)
         if code == 0:
             self.state.setText("✓ Concluído")
-            self.state.setStyleSheet("color: #a4d007;")
+            self.state.setStyleSheet(css("color: #a4d007;"))
         else:
             self.state.setText(f"Encerrado (código {code})")
-            self.state.setStyleSheet("color: #ffcf6b;")
+            self.state.setStyleSheet(css("color: #ffcf6b;"))
         self.finished.emit(code)
         if code == 0 and self.autoclose_ok:
             QTimer.singleShot(900, self.accept)
@@ -447,9 +448,9 @@ class ShutdownDialog(ScopeDialog):
     def _done(self, ok, text):
         if ok:
             self.state.setText("✓ " + ({0: "Desligamento", 1: "Reinício"}.get(self.grp.checkedId(), "Cancelamento") + " enviado."))
-            self.state.setStyleSheet("color: #a4d007;")
+            self.state.setStyleSheet(css("color: #a4d007;"))
             QTimer.singleShot(1400, super().accept)
         else:
             self.state.setText("✕ " + text)
-            self.state.setStyleSheet("color: #ff6b6b;")
+            self.state.setStyleSheet(css("color: #ff6b6b;"))
             self._upd()

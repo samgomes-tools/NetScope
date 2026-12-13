@@ -1,6 +1,7 @@
 """Ícones desenhados em tempo de execução (logo, tipos de aparelho e status)."""
 from PySide6.QtCore import Qt, QRectF, QPointF
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen, QBrush, QLinearGradient, QPainterPath
+from scopekit.theme import c as theme_color
 
 KIND_COLORS = {"self": "#66c0f4", "router": "#ffcf6b", "switch": "#ffcf6b", "windows": "#47bfff", "linux": "#a4d007", "printer": "#c792ea",
                "camera": "#ff8a65", "phone": "#4dd0e1", "nas": "#a4d007", "tv": "#f06292", "iot": "#ffd54f",
@@ -168,6 +169,7 @@ def dot_icon(state):
     if key in _cache:
         return _cache[key]
     col = {"on": "#a4d007", "arp": "#ffcf6b", "off": "#4f5a66", "new": "#66c0f4", "conflict": "#ff6b6b"}.get(state, "#4f5a66")
+    col = theme_color(col)
     pm = QPixmap(14, 14)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
