@@ -21,7 +21,7 @@
 - O NetScope procura versões novas nos lançamentos do GitHub ao abrir (no máximo a cada 6 horas).
 - No AppImage, baixa a versão nova, confere a soma SHA-256 e troca o arquivo sozinho; basta reiniciar.
 - Botão "Procurar atualizações" na janela Sobre e opções em ⚙ Preferências.
-- Lançamentos montados automaticamente pelo GitHub Actions a cada tag `vX.Y.Z`.
+- O atualizador usa o último lançamento publicado no GitHub que tenha um AppImage anexado.
 
 ## 1.3.1
 - Versão anterior (provedor de internet e DNS em uso, teste de conexão, monitor contínuo e mais).

@@ -1,14 +1,9 @@
 name: Lançamento (AppImage)
 
-# Publicar uma versão nova:
-#   1. suba VERSION em netscope/__init__.py e descreva as novidades no CHANGELOG.md
-#   2. git tag v1.4.0 && git push origin v1.4.0
-# O workflow monta o AppImage, cria o lançamento no GitHub e anexa o AppImage e o .sha256.
-# Os NetScope já instalados encontram a versão nova sozinhos e se atualizam.
+# Opcional e só manual (aba Actions > "Lançamento (AppImage)" > Run workflow): monta o AppImage e cria o
+# lançamento. O jeito normal é publicar à mão: crie o lançamento vX.Y.Z no GitHub e anexe o AppImage.
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -22,11 +17,11 @@ jobs:
   appimage:
     runs-on: ubuntu-22.04  # glibc mais antiga = AppImage roda em mais distros
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ github.event.inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ github.ref }}
 
       - name: Conferir versão
         run: |
@@ -75,5 +70,5 @@ jobs:
             gh release upload "$TAG" dist/*.AppImage dist/*.sha256 --clobber
           else
             gh release create "$TAG" dist/*.AppImage dist/*.sha256 --title "NetScope $VERSION" \
-              --notes-file release-notes.md --verify-tag
+              --notes-file release-notes.md --target "$GITHUB_SHA"
           fi

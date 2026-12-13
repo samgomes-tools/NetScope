@@ -51,18 +51,12 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q tests
 ## Publicar uma versão nova
 
 1. Suba `VERSION` em `netscope/__init__.py` e descreva as novidades no `CHANGELOG.md`.
-2. Crie e envie a tag:
+2. Monte o AppImage (`packaging/build-appimage.sh`).
+3. No GitHub, em **Releases → Draft a new release**, crie a tag `vX.Y.Z` (ex.: `v1.4.0`), escreva as notas e
+   anexe o `NetScope-X.Y.Z-x86_64.AppImage` (e, se quiser, o `.sha256` para conferência).
 
-```bash
-git tag v1.4.0
-```
-
-```bash
-git push origin v1.4.0
-```
-
-O workflow **Lançamento (AppImage)** monta o AppImage (`packaging/build-appimage.sh`), cria o lançamento e
-anexa o AppImage e o `.sha256`. Os NetScope instalados encontram a versão nova sozinhos.
+O atualizador lê o último lançamento publicado: basta a tag ter a versão (`v1.4.0`) e o lançamento trazer
+um arquivo `.AppImage` anexado. Lançamentos marcados como rascunho ou pré-lançamento são ignorados.
 
 ## Licença
 
