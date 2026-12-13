@@ -1,0 +1,12 @@
+#!/bin/sh
+# NetScope — Desenvolvido por Samuel Gomes
+HERE="$(dirname "$(readlink -f "$0")")"
+# guarda o ambiente original para os programas abertos pelo app (navegador, terminal, RDP...)
+for v in LD_LIBRARY_PATH PYTHONHOME PYTHONPATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH; do
+  eval "val=\${$v-__unset__}"
+  [ "$val" != "__unset__" ] && export "NETSCOPE_ORIG_$v=$val"
+done
+unset PYTHONHOME PYTHONPATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
+export LD_LIBRARY_PATH="$HERE/usr/python3/lib:$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONDONTWRITEBYTECODE=1
+exec "$HERE/usr/python3/bin/python3" -I "$HERE/usr/share/netscope/run.py" "$@"

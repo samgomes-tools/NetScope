@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NetScope
+GenericName=Scanner de rede
+Comment=Descubra e acesse os aparelhos da sua rede
+Exec=netscope
+Icon=netscope
+Terminal=false
+Categories=Network;System;Monitor;
+Keywords=rede;ip;scanner;lan;wake-on-lan;rdp;smb;network;
