@@ -2,6 +2,19 @@
 
 ## 1.4.0
 
+### Mapa da rede (novo)
+- Nova aba **Mapa**: o roteador no centro, a internet acima e os aparelhos agrupados por tipo ou por fabricante.
+- A cor da ligação mostra a latência (verde, laranja, vermelho); aparelhos fora do ar ficam apagados com
+  linha tracejada; aparelhos novos e conflitos de IP aparecem destacados.
+- Clique para ver os detalhes e ações no painel lateral, duplo clique para a ação principal, botão direito
+  para o menu do aparelho. Arraste o fundo para mover, use a roda do mouse para zoom e arraste os aparelhos
+  para reposicioná-los (a posição fica salva). Busca para destacar aparelhos e exportação em PNG.
+
+### Layout no padrão do KDE
+- Abas com ícones na barra superior, indicador deslizante e menu ☰ (Preferências, atualizações, Sobre),
+  como no Dolphin e no Okular.
+- Botões usam os ícones do tema Breeze quando estão instalados no sistema.
+
 ### Visual do KDE Plasma 6
 - Novo tema **Breeze** (claro e escuro), igual ao do Plasma 6: cantos arredondados, contornos de foco e
   destaque na cor do sistema, rótulos sem CAIXA ALTA e fonte Noto Sans.

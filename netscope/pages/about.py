@@ -23,6 +23,7 @@ FEATURES = [
     "Wake-on-LAN e desligamento/reinício remoto de PCs Windows",
     "Aviso de aparelhos novos e dos que sumiram desde a última varredura",
     "Exportação em CSV (Excel/LibreOffice), HTML e JSON",
+    "Mapa da rede: roteador no centro e aparelhos agrupados por tipo ou fabricante, com latência e quedas",
     "Visual Breeze do KDE Plasma 6 (claro, escuro ou automático) com a cor de destaque do sistema",
     "Animações no estilo do Plasma, seguindo a velocidade de animação configurada no sistema",
     "Atualização automática pelos lançamentos do GitHub",

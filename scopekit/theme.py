@@ -398,7 +398,7 @@ QMainWindow, QDialog, QWidget#Root, QMessageBox, QFileDialog {{ background: {BG}
 QToolTip {{ background: #3d4450; color: {TEXT}; border: 1px solid #4e5664; padding: 4px 6px; }}
 
 #Header {{ background: {HEADER}; border-bottom: 1px solid #0e141b; }}
-#AppName {{ color: {TITLE}; font-size: 15pt; font-weight: 700; letter-spacing: 3px; }}
+#AppName {{ color: {TITLE}; font-size: 13pt; font-weight: 700; letter-spacing: 2px; }}
 #Toolbar {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #1f2c3b, stop:1 {BG});
             border-bottom: 1px solid #0e141b; }}
 #ToolSep {{ background: {BORDER}; max-width: 1px; min-width: 1px; }}
@@ -564,7 +564,7 @@ QMainWindow, QDialog, QWidget#Root, QMessageBox, QFileDialog {{ background: {BG}
 QToolTip {{ background: {TIP}; color: {TEXT}; border: 1px solid {BORDER}; border-radius: 5px; padding: 5px 8px; }}
 
 #Header {{ background: {HEADER}; border-bottom: 1px solid {LINE}; }}
-#AppName {{ color: {TITLE}; font-size: 14pt; font-weight: 600; }}
+#AppName {{ color: {TITLE}; font-size: 13pt; font-weight: 600; }}
 #Toolbar {{ background: {BG}; border-bottom: 1px solid {mix(BG, LINE, 0.6)}; }}
 #ToolSep {{ background: {BORDER}; max-width: 1px; min-width: 1px; }}
 #Side {{ background: {BG}; border-left: 1px solid {LINE}; }}
@@ -735,11 +735,47 @@ def apply(app):
     pp.setColor(QPalette.Disabled, QPalette.WindowText, QColor(P["dim"]))
     pp.setColor(QPalette.Disabled, QPalette.ButtonText, QColor(P["dim"]))
     app.setPalette(pp)
+    _setup_icon_theme(P["dark"])
     app.setStyleSheet(build_qss())
     # Efeitos de interface que o Plasma usa: menus, listas e dicas surgem com esmaecimento
     on = animation_factor() > 0
     for eff in (Qt.UI_AnimateMenu, Qt.UI_FadeMenu, Qt.UI_AnimateCombo, Qt.UI_AnimateTooltip, Qt.UI_FadeTooltip):
         app.setEffectEnabled(eff, on)
+
+
+def _setup_icon_theme(dark):
+    """Usa o tema de ícones Breeze do sistema (se instalado) nos botões; senão ficam os símbolos de texto."""
+    from PySide6.QtGui import QIcon
+    paths = [os.path.expanduser("~/.local/share/icons")]
+    for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
+        if d:
+            paths.append(os.path.join(d, "icons"))
+    paths.append("/usr/share/icons")
+    QIcon.setThemeSearchPaths(list(dict.fromkeys(QIcon.themeSearchPaths() + paths)))
+    names = ["breeze-dark", "breeze"] if dark else ["breeze", "breeze-dark"]
+    for n in names:
+        if any(os.path.isfile(os.path.join(p_, n, "index.theme")) for p_ in paths):
+            QIcon.setThemeName(n)
+            return n
+    return None
+
+
+# símbolo no início do texto do botão -> ícone do tema (nomes do padrão freedesktop/Breeze)
+ICON_FOR = {"⟳": "view-refresh", "⚙": "configure", "⇩": "document-export", "✕": "edit-clear", "▶": "media-playback-start",
+            "■": "media-playback-stop", "⊕": "zoom-in", "⊖": "zoom-out", "⤢": "zoom-fit-best", "↺": "edit-undo"}
+
+
+def theme_icon_for(text):
+    """('⟳ Atualizar') -> (QIcon, 'Atualizar') quando o tema de ícones tem o ícone; senão (None, texto)."""
+    t = (text or "").lstrip()
+    if not t or t[0] not in ICON_FOR or not is_breeze():
+        return None, text
+    from PySide6.QtGui import QIcon
+    name = ICON_FOR[t[0]]
+    if not QIcon.themeName() or not QIcon.hasThemeIcon(name):
+        return None, text
+    rest = t[1:].strip()
+    return QIcon.fromTheme(name), rest
 
 
 def load_settings_file(path):

@@ -5,6 +5,7 @@ Scanner e monitor de rede para Linux.
 Descubra todos os aparelhos da sua rede, veja o que cada um oferece (web, SSH, RDP, compartilhamentos,
 impressoras, câmeras…), vigie quedas e descubra se o problema é na sua rede ou no provedor.
 
+![Mapa da rede](docs/mapa.png)
 ![Breeze Escuro](docs/breeze-escuro.png)
 ![Breeze Claro](docs/breeze-claro.png)
 
@@ -23,6 +24,12 @@ chmod +x NetScope-*-x86_64.AppImage
 
 O NetScope se **atualiza sozinho**: ao abrir, procura versões novas aqui no GitHub, baixa, confere a soma
 SHA-256 e troca o AppImage. A versão nova vale ao reiniciar. Dá para desligar em ⚙ Preferências.
+
+## Mapa da rede
+
+A aba **Mapa** desenha a rede com o roteador no centro e os aparelhos agrupados por tipo ou fabricante. A cor
+de cada ligação mostra a latência, aparelhos fora do ar ficam tracejados e dá para arrastar, aproximar,
+buscar e exportar o mapa em PNG.
 
 ## Visual do KDE Plasma 6
 

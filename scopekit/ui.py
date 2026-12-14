@@ -12,16 +12,24 @@ def tx(text):
 
 
 class ScopeButton(QPushButton):
-    """Botão que ajusta o texto ao tema (no Plasma, 'INICIAR TESTE' vira 'Iniciar teste')."""
+    """Botão que ajusta o texto ao tema (no Plasma, 'INICIAR TESTE' vira 'Iniciar teste' e o símbolo do
+    início vira o ícone do tema Breeze, quando instalado)."""
 
     def setText(self, text):
-        super().setText(tx(text))
+        text = tx(text)
+        if self.property("kind") not in ("star", "copy", "chip"):
+            icon, rest = theme.theme_icon_for(text)
+            if icon is not None:
+                self.setIcon(icon)
+                text = rest
+        super().setText(text)
 
 
 def btn(text, kind=None, slot=None, tip=None):
-    b = ScopeButton(tx(text))
+    b = ScopeButton()
     if kind:
         b.setProperty("kind", kind)
+    b.setText(text)
     b.setCursor(Qt.PointingHandCursor)
     if slot:
         b.clicked.connect(slot)

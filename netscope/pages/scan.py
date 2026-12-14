@@ -116,7 +116,7 @@ class ScanPage(QWidget):
         sp = QSplitter(Qt.Horizontal)
         sp.setChildrenCollapsible(False)
         self.tree = HostTree(tree_id="scan")
-        self.tree.empty_text = ("Nenhum aparelho ainda", "Clique em  ▶ VARRER  para procurar os aparelhos da faixa acima.")
+        self.tree.empty_text = ("Nenhum aparelho ainda", "Clique em “Varrer” para procurar os aparelhos da faixa acima.")
         self.side = SidePanel(win.is_fav)
         sp.addWidget(self.tree)
         sp.addWidget(self.side)

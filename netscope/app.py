@@ -3,7 +3,8 @@ import os
 import sys
 import time
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QSize, QPoint
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QFileDialog, QLineEdit)
 
@@ -16,6 +17,7 @@ from .pages.scan import ScanPage
 from .favorites import Favorites
 from .pages.diag import DiagPage
 from .pages.monitor import MonitorPage
+from .pages.map import MapPage
 from .pages.conn import ConnPage
 from .monitor import Monitor
 from .advanced import HELPER
@@ -132,46 +134,56 @@ class ActionHub:
 
 
 class MainWindow(QMainWindow):
-    PAGES = [("scan", "VARREDURA"), ("mon", "MONITOR"), ("conn", "CONEXÃO"), ("diag", "DIAGNÓSTICO")]
+    # chave, título, ícone, subtítulo do cabeçalho
+    PAGES = [("scan", "Varredura", "scan", "Aparelhos encontrados na rede"),
+             ("map", "Mapa", "map", "Como os aparelhos se ligam ao roteador"),
+             ("mon", "Monitor", "mon", "Quedas, internet e segurança da rede"),
+             ("conn", "Conexão", "conn", "Sua rede ou o provedor?"),
+             ("diag", "Diagnóstico", "diag", "Componentes do sistema usados pelo NetScope")]
+    HEAD_H = 54
 
     def __init__(self, minimized=False):
         super().__init__()
         self.minimized_start = minimized
         self.setWindowTitle("NetScope")
         self.setWindowIcon(icons.app_icon())
-        self.resize(1400, 860)
-        self.setMinimumSize(1180, 640)
+        self.resize(1440, 880)
+        self.setMinimumSize(1120, 640)
         self.log_lines = []
         s = store.settings()
         self.opts = {**scanner.DEFAULTS, **s.get("opts", {})}
         self.known = store.Known()
         self.actions = ActionHub(self)
+        P = theme.pal()
 
         root = QWidget()
         root.setObjectName("Root")
         v = QVBoxLayout(root)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
+
+        # ---------------- barra superior: abas com ícones + ações + menu ☰ (como Dolphin/Okular no Plasma 6)
         head = QWidget()
         head.setObjectName("Header")
-        head.setFixedHeight(58)
+        head.setAttribute(Qt.WA_StyledBackground, True)
+        head.setFixedHeight(self.HEAD_H)
         hl = QHBoxLayout(head)
-        hl.setContentsMargins(16, 0, 16, 0)
-        hl.setSpacing(6)
+        hl.setContentsMargins(14, 0, 10, 0)
+        hl.setSpacing(4)
         lg = QLabel()
-        lg.setPixmap(icons.logo_pixmap(34))
+        lg.setPixmap(icons.logo_pixmap(30))
         hl.addWidget(lg)
         nm = QLabel("NetScope" if theme.is_breeze() else "NETSCOPE")
         nm.setObjectName("AppName")
         hl.addWidget(nm)
-        hl.addSpacing(22)
+        hl.addSpacing(18)
         self.nav = {}
-        for key, txt in self.PAGES:
-            b = btn(txt, "nav", lambda _=False, k=key: self.go(k))
+        for key, txt, ic, sub in self.PAGES:
+            b = btn(txt if theme.is_breeze() else txt.upper(), "nav", lambda _=False, k=key: self.go(k), tip=sub)
+            b.setIcon(QIcon(icons.nav_pixmap(ic, P["text"])))
+            b.setIconSize(QSize(18, 18))
             self.nav[key] = b
             hl.addWidget(b)
-        self.about_b = btn("SOBRE", "nav", self.show_about, tip="Sobre o NetScope")
-        hl.addWidget(self.about_b)
         self.nav_ind = anim.TabIndicator(head)
         self.badge = QLabel(self.nav["mon"])
         self.badge.setObjectName("Badge")
@@ -179,12 +191,15 @@ class MainWindow(QMainWindow):
         hl.addStretch(1)
         self.pill = Pill(lambda: self.go("diag") if self.pill.property("state") == "warn" else None)
         hl.addWidget(self.pill)
-        hl.addSpacing(8)
+        hl.addSpacing(6)
         self.refresh_b = btn("⟳ ATUALIZAR", None, self.refresh_current)
         hl.addWidget(self.refresh_b)
-        self.prefs_b = btn("⚙", "tool", lambda: open_prefs(self), tip="Preferências: tema, animações e atualizações")
-        self.prefs_b.setFixedWidth(38)
-        hl.addWidget(self.prefs_b)
+        self.menu_b = btn("", "tool", tip="Menu")
+        self.menu_b.setIcon(QIcon(icons.nav_pixmap("menu", P["text"])))
+        self.menu_b.setIconSize(QSize(20, 20))
+        self.menu_b.setFixedSize(38, 34)
+        self.menu_b.clicked.connect(self._show_menu)
+        hl.addWidget(self.menu_b)
         v.addWidget(head)
 
         self.updater = Updater(self)
@@ -204,12 +219,14 @@ class MainWindow(QMainWindow):
         self.favorites = Favorites(self)
         self.monitor = Monitor(self)
         self.monitor.pulsed.connect(self.favorites.apply_pulse)
+        self.map_page = MapPage(self)
         self.monitor_page = MonitorPage(self)
         self.monitor.event.connect(lambda ev: self.update_badge())
         self.conn_page = ConnPage(self)
         self.diag_page = DiagPage(self)
-        self.pages = {"scan": self.scan_page, "mon": self.monitor_page, "conn": self.conn_page, "diag": self.diag_page}
-        for k, _ in self.PAGES:
+        self.pages = {"scan": self.scan_page, "map": self.map_page, "mon": self.monitor_page, "conn": self.conn_page,
+                      "diag": self.diag_page}
+        for k, *_ in self.PAGES:
             self.stack.addWidget(self.pages[k])
 
         self._toast = QLabel(self)
@@ -244,6 +261,20 @@ class MainWindow(QMainWindow):
     def show_about(self):
         AboutDialog(self).exec()
 
+    def _show_menu(self):
+        """Menu ☰ do Plasma: preferências, atualizações e sobre."""
+        from PySide6.QtWidgets import QMenu
+        from .update_ui import about_check
+        P = theme.pal()
+        m = QMenu(self)
+        m.addAction(QIcon(icons.nav_pixmap("prefs", P["text"])), "Preferências…", lambda: open_prefs(self))
+        a = m.addAction("Procurar atualizações", lambda: about_check(self, self))
+        a.setIcon(QIcon.fromTheme("update-none", QIcon(icons.nav_pixmap("scan", P["text"]))))
+        m.addSeparator()
+        m.addAction(QIcon(icons.nav_pixmap("about", P["text"])), "Sobre o NetScope", self.show_about)
+        b = self.menu_b
+        m.exec(b.mapToGlobal(b.rect().bottomRight()) - QPoint(m.sizeHint().width(), -2))
+
     def update_badge(self):
         """Número de alertas (erros e avisos) que chegaram desde a última visita à aba Monitor."""
         if self.stack.currentWidget() is self.monitor_page:
@@ -275,11 +306,11 @@ class MainWindow(QMainWindow):
             b.setProperty("active", "true" if k == key else "false")
             repolish(b)
         self.nav_ind.move_to(self.nav[key], animate=self.isVisible())
-        self.refresh_b.setVisible(key in ("scan", "diag", "mon"))
+        self.refresh_b.setVisible(key in ("scan", "map", "diag", "mon"))
 
     def refresh_current(self):
         p = self.stack.currentWidget()
-        if p is self.scan_page:
+        if p is self.scan_page or p is self.map_page:
             self.scan_page.toggle() if not (self.scan_page.scan and self.scan_page.scan.thread.is_alive()) else None
         elif p is self.diag_page:
             self.diag_page.refresh()

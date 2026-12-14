@@ -137,3 +137,24 @@ def test_check_download_install(tmp_path, monkeypatch):
         assert "SHA-256" in str(e)
     assert [p.name for p in tmp_path.iterdir()] == ["NetScope.AppImage"]
     srv.httpd.shutdown()
+
+
+def test_map_layout():
+    from netscope.model import Host
+    from netscope.pages import map as m
+    hosts = [Host(ip="192.168.0.1", alive=True, kind="router", is_gateway=True)]
+    kinds = ["windows", "phone", "phone", "tv", "printer", "iot", "nas", "device", "linux"] * 4
+    for i, k in enumerate(kinds):
+        hosts.append(Host(ip=f"192.168.0.{10 + i}", alive=True, kind=k, vendor="Acme"))
+    gw, pos, groups = m.layout(hosts, "type")
+    assert gw is hosts[0]
+    assert len(pos) == len(kinds) and "192.168.0.1" not in pos
+    assert sum(len(g[3]) for g in groups) == len(kinds)
+    pts = list(pos.values())
+    # nenhum par de aparelhos encavalado
+    for i in range(len(pts)):
+        for j in range(i + 1, len(pts)):
+            d = ((pts[i].x() - pts[j].x()) ** 2 + (pts[i].y() - pts[j].y()) ** 2) ** 0.5
+            assert d > m.NODE * 1.5, (i, j, d)
+    gw, pos, groups = m.layout(hosts, "vendor")
+    assert [g[1] for g in groups] == ["Acme"]

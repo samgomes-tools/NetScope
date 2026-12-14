@@ -263,3 +263,4 @@ class TabIndicator(QWidget):
         if ev.type() in (QEvent.Resize, QEvent.LayoutRequest, QEvent.Show) and self.target is not None:
             QTimer.singleShot(0, lambda: self.target is not None and self.move_to(self.target, animate=False))
         return False
+

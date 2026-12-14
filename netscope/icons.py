@@ -1,6 +1,9 @@
 """Ícones desenhados em tempo de execução (logo, tipos de aparelho e status)."""
+import math
+
 from PySide6.QtCore import Qt, QRectF, QPointF
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen, QBrush, QLinearGradient, QPainterPath
+
 from scopekit.theme import c as theme_color
 
 KIND_COLORS = {"self": "#66c0f4", "router": "#ffcf6b", "switch": "#ffcf6b", "windows": "#47bfff", "linux": "#a4d007", "printer": "#c792ea",
@@ -186,3 +189,82 @@ def dot_icon(state):
     ic = QIcon(pm)
     _cache[key] = ic
     return ic
+
+
+# ---------------------------------------------------------------- ícones da barra lateral (traço fino, estilo Breeze)
+def nav_pixmap(name, color, size=20):
+    """Ícones lineares desenhados na hora, na cor do texto do tema (como os ícones simbólicos do Breeze)."""
+    key = ("nav", name, color, size)
+    if key in _cache:
+        return _cache[key]
+    scale = 3  # desenha maior e reduz: nítido em telas com escala
+    S = size * scale
+    pm = QPixmap(S, S)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(S / 24, S / 24)
+    col = QColor(color)
+    pen = QPen(col, 1.7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    if name == "scan":  # radar
+        p.drawEllipse(QPointF(12, 12), 9, 9)
+        p.drawEllipse(QPointF(12, 12), 5, 5)
+        p.drawLine(QPointF(12, 12), QPointF(18.4, 5.6))
+        p.setBrush(col)
+        p.drawEllipse(QPointF(12, 12), 1.4, 1.4)
+    elif name == "map":  # rede: nó central ligado a três
+        p.drawLine(QPointF(12, 12), QPointF(5, 5.5))
+        p.drawLine(QPointF(12, 12), QPointF(19, 5.5))
+        p.drawLine(QPointF(12, 12), QPointF(12, 19.5))
+        p.setBrush(col)
+        p.drawEllipse(QPointF(12, 12), 3, 3)
+        p.setBrush(Qt.NoBrush)
+        for pt in (QPointF(5, 5.5), QPointF(19, 5.5), QPointF(12, 19.5)):
+            p.drawEllipse(pt, 2.4, 2.4)
+    elif name == "mon":  # pulso
+        path = QPainterPath(QPointF(2.5, 13))
+        for x, y in ((7, 13), (9.5, 6), (13, 19), (15.5, 10), (17, 13), (21.5, 13)):
+            path.lineTo(QPointF(x, y))
+        p.drawPath(path)
+    elif name == "conn":  # globo
+        p.drawEllipse(QPointF(12, 12), 9, 9)
+        p.drawEllipse(QRectF(8, 3, 8, 18))
+        p.drawLine(QPointF(3.5, 9), QPointF(20.5, 9))
+        p.drawLine(QPointF(3.5, 15), QPointF(20.5, 15))
+    elif name == "diag":  # lista com marcas
+        for y in (6, 12, 18):
+            p.drawLine(QPointF(10, y), QPointF(20.5, y))
+        path = QPainterPath(QPointF(3.5, 6))
+        path.lineTo(QPointF(5, 7.5))
+        path.lineTo(QPointF(7.5, 4.5))
+        p.drawPath(path)
+        path = QPainterPath(QPointF(3.5, 12))
+        path.lineTo(QPointF(5, 13.5))
+        path.lineTo(QPointF(7.5, 10.5))
+        p.drawPath(path)
+        p.drawEllipse(QPointF(5.5, 18), 1.6, 1.6)
+    elif name == "prefs":  # engrenagem
+        path = QPainterPath()
+        for i in range(16):
+            a = i * math.pi / 8 - math.pi / 16
+            r = 9 if i % 2 == 0 else 6.8
+            pt = QPointF(12 + r * math.cos(a), 12 + r * math.sin(a))
+            path.moveTo(pt) if i == 0 else path.lineTo(pt)
+        path.closeSubpath()
+        p.drawPath(path)
+        p.drawEllipse(QPointF(12, 12), 2.8, 2.8)
+    elif name == "about":  # i
+        p.drawEllipse(QPointF(12, 12), 9, 9)
+        p.drawLine(QPointF(12, 10.5), QPointF(12, 17))
+        p.setBrush(col)
+        p.setPen(Qt.NoPen)
+        p.drawEllipse(QPointF(12, 7.2), 1.2, 1.2)
+    elif name == "menu":  # hambúrguer
+        for y in (6.5, 12, 17.5):
+            p.drawLine(QPointF(4, y), QPointF(20, y))
+    p.end()
+    pm.setDevicePixelRatio(scale)
+    _cache[key] = pm
+    return pm
