@@ -16,6 +16,8 @@ class ScopeButton(QPushButton):
     início vira o ícone do tema Breeze, quando instalado)."""
 
     def setText(self, text):
+        if self.property("kind") == "copy":  # IP/MAC: texto literal
+            return super().setText(text)
         text = tx(text)
         if self.property("kind") not in ("star", "copy", "chip"):
             icon, rest = theme.theme_icon_for(text)

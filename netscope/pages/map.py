@@ -4,7 +4,7 @@ import os
 
 from PySide6.QtCore import Qt, QPointF, QRectF, QTimer, Signal, QVariantAnimation, QEasingCurve, QElapsedTimer
 from PySide6.QtGui import QPainter, QPen, QColor, QFont, QPainterPath, QFontMetrics
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QSplitter, QFileDialog, QButtonGroup,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QFileDialog, QButtonGroup,
                                QComboBox, QLabel)
 
 from scopekit import theme, anim
@@ -343,8 +343,11 @@ class MapView(QWidget):
         b = self.bounds()
         if self.width() < 50 or b.width() <= 0:
             return
-        s = max(0.25, min(self.width() / b.width(), (self.height() - 20) / b.height(), 1.15))
-        off = QPointF(self.width() / 2 - b.center().x() * s, self.height() / 2 - b.center().y() * s)
+        # área livre: sem a legenda (embaixo à esquerda) e os botões de zoom (à direita)
+        aw = self.width() - 70
+        ah = self.height() - (150 if self.legend_on and self.kind == "tree" else 20)
+        s = max(0.25, min(aw / b.width(), ah / b.height(), 1.15))
+        off = QPointF(aw / 2 - b.center().x() * s, ah / 2 + 4 - b.center().y() * s)
         self._animate_view(s, off, animate)
 
     def _animate_view(self, s, off, animate=True):
@@ -395,6 +398,8 @@ class MapView(QWidget):
     def toggle_legend(self):
         self.legend_on = not self.legend_on
         self._save("map_legend", self.legend_on)
+        if not self._user_moved:
+            self.fit()
         self.update()
 
     # -------------------------------------------------------------- caminhos das ligações
@@ -845,14 +850,9 @@ class MapPage(QWidget):
         tl.addWidget(self.search)
         lay.addWidget(tb)
 
-        sp = QSplitter(Qt.Horizontal)
-        sp.setHandleWidth(1)
-        self.side = SidePanel(win.is_fav)
-        sp.addWidget(self.view)
-        sp.addWidget(self.side)
-        sp.setStretchFactor(0, 1)
-        sp.setCollapsible(0, False)
-        lay.addWidget(sp, 1)
+        self.side = SidePanel(win.is_fav)  # não é exibido: detalhes ficam em "Detalhes…" no botão direito
+        self.side.hide()
+        lay.addWidget(self.view, 1)
 
         st = QWidget()
         st.setObjectName("StatusBar")
@@ -861,11 +861,10 @@ class MapPage(QWidget):
         self.status = label("", muted=True, wrap=False)
         sl.addWidget(self.status, 1)
         sl.addWidget(label("arraste o fundo para mover · roda do mouse para zoom · arraste um aparelho para "
-                           "reposicionar · duplo clique abre", muted=True, wrap=False))
+                           "reposicionar · duplo clique abre · botão direito: ações e detalhes", muted=True, wrap=False))
         lay.addWidget(st)
 
         self.search.textChanged.connect(self._search)
-        self.view.selected.connect(self.side.set_host)
         self.view.activated.connect(win.actions.default)
         self.view.context.connect(lambda h, pos: build_menu(self, h, win.is_fav, win.actions.do).exec(pos))
         self.side.action.connect(win.actions.do)

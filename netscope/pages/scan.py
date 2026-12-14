@@ -3,7 +3,7 @@ import copy
 import time
 
 from PySide6.QtCore import Qt, QObject, Signal, QTimer
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QSplitter, QProgressBar, QComboBox,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QProgressBar, QComboBox,
                                QMenu, QLabel)
 
 from scopekit.ui import btn, label, vsep, message, repolish
@@ -113,17 +113,12 @@ class ScanPage(QWidget):
         self._chip_t = QTimer(self)
         self._chip_t.setSingleShot(True)
         self._chip_t.timeout.connect(self._update_chips)
-        sp = QSplitter(Qt.Horizontal)
-        sp.setChildrenCollapsible(False)
         self.tree = HostTree(tree_id="scan")
         self.tree.empty_text = ("Nenhum aparelho ainda", "Clique em “Varrer” para procurar os aparelhos da faixa acima.")
+        # sem painel lateral: ações e detalhes ficam no menu do botão direito (o painel só é usado em "Detalhes…")
         self.side = SidePanel(win.is_fav)
-        sp.addWidget(self.tree)
-        sp.addWidget(self.side)
-        sp.setStretchFactor(0, 1)
-        sp.setSizes([900, 360])
-        lay.addWidget(sp, 1)
-        self.splitter = sp
+        self.side.hide()
+        lay.addWidget(self.tree, 1)
 
         st = QWidget()
         st.setObjectName("StatusBar")
@@ -138,7 +133,6 @@ class ScanPage(QWidget):
         sl.addWidget(self.legend)
         lay.addWidget(st)
 
-        self.tree.hostSelected.connect(self.side.set_host)
         self.tree.contextRequested.connect(lambda h, pos: build_menu(self, h, win.is_fav, win.actions.do).exec(pos))
         self.tree.activated2.connect(lambda h: win.actions.default(h))
         self.side.action.connect(win.actions.do)

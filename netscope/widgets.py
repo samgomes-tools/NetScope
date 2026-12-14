@@ -724,6 +724,8 @@ def build_menu(parent, h, is_fav, emit):
     key, text = best_action(h)
     a = m.addAction(text.capitalize())
     a.triggered.connect(lambda: emit(key, h, None))
+    d = m.addAction("Detalhes do aparelho…")
+    d.triggered.connect(lambda: emit("details", h, None))
     m.addSeparator()
     for k, txt, cond in ACTIONS:
         if k == key or not cond(h):

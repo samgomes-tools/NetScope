@@ -46,6 +46,29 @@ class ActionHub:
         k, _ = best_action(h)
         self.do(k, h, None)
 
+    def details(self, h):
+        """Detalhes completos do aparelho (serviços, compartilhamentos, tinta…) num diálogo."""
+        from .widgets import SidePanel
+        w = self.win
+        d = ScopeDialog(w, "Detalhes do aparelho", f"{h.display_name} · {h.ip}", 460)
+        sp = SidePanel(w.is_fav)
+        sp.setMaximumWidth(16777215)
+        sp.setMinimumHeight(min(620, int(w.height() * 0.75)))
+        sp.set_host(w.scan_page.tree.hosts.get(h.ip, h))
+
+        def act(k, host, arg):
+            if k == "fav":
+                self.do(k, host, arg)
+                sp.set_host(sp.host)
+            else:
+                d.accept()
+                self.do(k, host, arg)
+        sp.action.connect(act)
+        d.body.setContentsMargins(0, 0, 0, 0)
+        d.body.addWidget(sp, 1)
+        d.add_buttons("FECHAR", None, cancel_text="")
+        d.exec()
+
     def _err(self, title, err):
         if err:
             message(self.win, title, err, "error")
@@ -54,7 +77,9 @@ class ActionHub:
         w = self.win
         if h is None:
             return
-        if key == "web":
+        if key == "details":
+            self.details(h)
+        elif key == "web":
             url = h.web_url() or f"http://{h.ip}"
             self._err("Página web", actions.open_url(url))
             w.toast(f"Abrindo {url}")

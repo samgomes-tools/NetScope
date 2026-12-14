@@ -20,6 +20,8 @@
   como no Dolphin e no Okular.
 - Botões usam os ícones do tema Breeze quando estão instalados no sistema.
 - Cabeçalho e barra de ferramentas formam uma faixa única, como nos apps do KDE.
+- Sem painel lateral nas abas Varredura e Mapa: a lista e o mapa usam a largura toda. As ações ficam no
+  menu do botão direito, que ganhou **Detalhes do aparelho…** (serviços, compartilhamentos, tinta, etc.).
 - **Sobre** agora abre dentro da janela (sem janela nova), com a seção de atualizações e os recursos.
 
 ### Visual do KDE Plasma 6
