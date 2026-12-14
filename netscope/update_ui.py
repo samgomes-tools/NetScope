@@ -1,15 +1,15 @@
-"""Atualizações automáticas (GitHub Releases) e janela de preferências (tema, animações, atualizações)."""
+"""Atualizações automáticas (GitHub Releases): verificação, download, barra de aviso e notas da versão."""
 import os
 import sys
 import threading
 import time
 
-from PySide6.QtCore import QObject, Qt, Signal, QTimer
-from PySide6.QtWidgets import (QWidget, QHBoxLayout, QLabel, QComboBox, QCheckBox, QProgressBar, QTextBrowser,
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtWidgets import (QWidget, QHBoxLayout, QLabel, QProgressBar, QTextBrowser,
                                QApplication)
 
-from scopekit import theme, updater, anim
-from scopekit.ui import btn, label, section, ScopeDialog, tx
+from scopekit import updater, anim
+from scopekit.ui import btn, ScopeDialog, tx
 from . import store, actions, VERSION, GITHUB_REPO
 
 CHECK_EVERY = 6 * 3600  # verificação automática no máximo a cada 6 horas
@@ -211,109 +211,6 @@ class NotesDialog(ScopeDialog):
         self.resize(600, 460)
 
 
-# ------------------------------------------------------------------ preferências
-class PrefsDialog(ScopeDialog):
-    def __init__(self, win):
-        super().__init__(win, "Preferências", "Aparência e atualizações", 520)
-        self.win = win
-        s = store.settings()
-        self.orig = {k: s.get(k, d) for k, d in (("theme", "auto"), ("kde_accent", True), ("animations", True))}
-
-        self.body.addWidget(section("Aparência"))
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Tema"))
-        self.theme_cb = QComboBox()
-        for key, name in theme.NAMES.items():
-            self.theme_cb.addItem(name, key)
-        self.theme_cb.setCurrentIndex(max(0, self.theme_cb.findData(self.orig["theme"])))
-        row.addWidget(self.theme_cb, 1)
-        self.body.addLayout(row)
-        kde = theme.kde_info()
-        if theme.is_plasma() or kde["dark"] is not None:
-            how = "escuro" if kde["dark"] else "claro" if kde["dark"] is not None else "?"
-            self.body.addWidget(label(f"Plasma detectado: esquema {how}" +
-                                      (f", destaque {kde['accent']}" if kde["accent"] else "") + ".", muted=True))
-        self.accent = QCheckBox("Usar a cor de destaque do Plasma")
-        self.accent.setChecked(bool(self.orig["kde_accent"]))
-        self.body.addWidget(self.accent)
-        self.anims = QCheckBox("Animações (seguem a velocidade definida no Plasma)")
-        self.anims.setChecked(bool(self.orig["animations"]))
-        self.body.addWidget(self.anims)
-        if kde["anim"] == 0:
-            self.body.addWidget(label("As animações estão desligadas nas configurações do Plasma.", muted=True))
-
-        self.body.addSpacing(6)
-        self.body.addWidget(section("Atualizações"))
-        self.auto = QCheckBox("Procurar atualizações automaticamente ao abrir")
-        self.auto.setChecked(bool(s.get("auto_update", True)))
-        self.body.addWidget(self.auto)
-        self.inst = QCheckBox("Baixar e instalar sozinho (vale ao reiniciar o NetScope)")
-        self.inst.setChecked(bool(s.get("auto_install", True)))
-        self.body.addWidget(self.inst)
-        self.auto.toggled.connect(self.inst.setEnabled)
-        self.inst.setEnabled(self.auto.isChecked())
-        if not updater.can_self_update():
-            self.body.addWidget(label("A versão nova é baixada pelo próprio NetScope e instalada em "
-                                      f"{updater.install_target().replace(os.path.expanduser('~'), '~')}.",
-                                      muted=True))
-        row = QHBoxLayout()
-        last = s.get("update_last_check")
-        self.state = label(f"Versão {VERSION} · última verificação: " +
-                           (time.strftime("%d/%m/%Y %H:%M", time.localtime(last)) if last else "nunca"), muted=True)
-        row.addWidget(self.state, 1)
-        self.check_b = btn("Procurar agora", None, self.check_now)
-        row.addWidget(self.check_b)
-        self.body.addLayout(row)
-        u = win.updater
-        u.found.connect(self._found)
-        u.uptodate.connect(self._uptodate)
-        u.failed.connect(self._failed)
-        self.add_buttons("Salvar", "green")
-
-    def check_now(self):
-        self.check_b.setEnabled(False)
-        self.state.setText("Procurando no GitHub…")
-        self.win.updater.check(auto=False)
-
-    def _found(self, info):
-        if self.isVisible():
-            self.check_b.setEnabled(True)
-            self.state.setText(f"Versão nova disponível: {info['version']}")
-
-    def _uptodate(self):
-        if self.isVisible():
-            self.check_b.setEnabled(True)
-            self.state.setText(f"Você já usa a versão mais recente ({VERSION}).")
-
-    def _failed(self, err):
-        if self.isVisible():
-            self.check_b.setEnabled(True)
-            self.state.setText(err)
-
-    def done(self, r):
-        u = self.win.updater
-        for sig, slot in ((u.found, self._found), (u.uptodate, self._uptodate), (u.failed, self._failed)):
-            try:
-                sig.disconnect(slot)
-            except (RuntimeError, TypeError):
-                pass
-        super().done(r)
-
-    def save(self):
-        s = store.settings()
-        new = {"theme": self.theme_cb.currentData(), "kde_accent": self.accent.isChecked(),
-               "animations": self.anims.isChecked()}
-        s.update(new)
-        s["auto_update"] = self.auto.isChecked()
-        s["auto_install"] = self.inst.isChecked()
-        store.save_settings(s)
-        return new != self.orig
-
-
 def open_prefs(win):
-    d = PrefsDialog(win)
-    if d.exec() and d.save():
-        from scopekit.ui import ask
-        if ask(win, "Aplicar aparência", "O novo visual é aplicado ao reiniciar o NetScope.", "Reiniciar agora",
-               "blue", "info"):
-            QTimer.singleShot(0, restart_app)
+    """As preferências agora são a página Configurações, dentro da janela."""
+    win.go("settings")

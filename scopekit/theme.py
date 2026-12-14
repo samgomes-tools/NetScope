@@ -422,9 +422,8 @@ QToolTip {{ background: #3d4450; color: {TEXT}; border: 1px solid #4e5664; paddi
 #SideSep {{ background: {BORDER}; }}
 #PageTitle {{ color: {TITLE}; font-size: 12.5pt; font-weight: 700; letter-spacing: 1.5px; }}
 #PageSub {{ color: {MUTED}; font-size: 9pt; }}
-QMenuBar {{ background: {HEADER}; border-bottom: 1px solid #0e141b; padding: 2px 4px; }}
-QMenuBar::item {{ background: transparent; color: {TEXT}; padding: 4px 10px; }}
-QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {BORDER}; color: white; }}
+#Shortcut {{ background: {INPUT}; color: {TEXT}; border: 1px solid {BORDER}; border-bottom-width: 2px;
+             border-radius: 4px; padding: 1px 8px; font-size: 9pt; font-weight: 600; }}
 
 #DlgHead {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #2a475e, stop:1 {BG}); }}
 #DlgTitle {{ color: {TITLE}; font-size: 13pt; font-weight: 700; letter-spacing: 1.5px; }}
@@ -599,10 +598,8 @@ QToolTip {{ background: {TIP}; color: {TEXT}; border: 1px solid {BORDER}; border
 #SideSep {{ background: {mix(BG, BORDER, 0.55)}; }}
 #PageTitle {{ color: {TITLE}; font-size: 12.5pt; font-weight: 600; }}
 #PageSub {{ color: {MUTED}; font-size: 9pt; }}
-QMenuBar {{ background: {HEADER}; border-bottom: 1px solid {mix(HEADER, LINE, 0.45)}; padding: 2px 4px; }}
-QMenuBar::item {{ background: transparent; color: {TEXT}; padding: 4px 10px; border-radius: 4px; }}
-QMenuBar::item:selected {{ background: {ACC_HOVER}; color: {TITLE}; }}
-QMenuBar::item:pressed {{ background: {mix(BTN, ACC, 0.40)}; color: {TITLE}; }}
+#Shortcut {{ background: {INPUT}; color: {TEXT}; border: 1px solid {BORDER}; border-bottom-width: 2px;
+             border-radius: 4px; padding: 1px 8px; font-size: 9pt; font-weight: 600; }}
 
 #DlgHead {{ background: {HEADER}; border-bottom: 1px solid {LINE}; }}
 #DlgTitle {{ color: {TITLE}; font-size: 13pt; font-weight: 600; }}

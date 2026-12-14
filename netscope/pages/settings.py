@@ -1,0 +1,259 @@
+"""Página CONFIGURAÇÕES (dentro da janela, no rodapé da barra lateral), no estilo das Configurações do Sistema.
+
+Reúne o que antes ficava espalhado em diálogos e na barra de menus: aparência, janela, varredura, mapa,
+monitor, atualizações, atalhos de teclado e ajuda. As mudanças valem na hora (exceto o tema, que pede reinício).
+"""
+import os
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QGridLayout, QCheckBox,
+                               QComboBox)
+
+from scopekit import theme, anim, updater
+from scopekit.ui import label, section, btn
+from .. import actions, store, GITHUB_REPO
+from .about import _card
+
+SHORTCUTS = [("F5", "Iniciar ou parar a varredura"), ("Ctrl+1 … Ctrl+5", "Ir para Varredura, Mapa, Monitor, "
+                                                                          "Conexão ou Diagnóstico"),
+             ("Ctrl+F", "Buscar na página atual"), ("Ctrl+E", "Exportar a lista de aparelhos"),
+             ("Ctrl+T", "Testar a conexão"), ("F9", "Mostrar ou ocultar a barra lateral"),
+             ("Ctrl+,", "Abrir as configurações"), ("Ctrl+Q", "Sair do NetScope"),
+             ("+  −  0", "No mapa: aproximar, afastar e mostrar tudo")]
+
+
+class _Form(QGridLayout):
+    """Formulário no padrão do KDE: rótulo à direita na primeira coluna, controles à esquerda na segunda."""
+
+    def __init__(self):
+        super().__init__()
+        self.setHorizontalSpacing(14)
+        self.setVerticalSpacing(9)
+        self.setColumnMinimumWidth(0, 190)
+        self.setColumnStretch(1, 1)
+        self.r = 0
+
+    def row(self, text, *widgets, hint=None):
+        if text:
+            lb = QLabel(text + ":")
+            lb.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.addWidget(lb, self.r, 0)
+        box = QHBoxLayout()
+        box.setSpacing(8)
+        for w in widgets:
+            box.addWidget(w)
+        box.addStretch(1)
+        self.addLayout(box, self.r, 1)
+        self.r += 1
+        if hint:
+            h = label(hint, muted=True)
+            self.addWidget(h, self.r, 1)
+            self.r += 1
+
+
+class SettingsPage(QScrollArea):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        body = QWidget()
+        body.setObjectName("Root")
+        self.setWidget(body)
+        outer = QHBoxLayout(body)
+        outer.setContentsMargins(24, 22, 24, 24)
+        col_w = QWidget()
+        col_w.setMaximumWidth(900)
+        col = QVBoxLayout(col_w)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(14)
+        outer.addStretch(1)
+        outer.addWidget(col_w, 100)
+        outer.addStretch(1)
+        self.cards = []
+        s = store.settings()
+        self._busy = False
+
+        def card(title):
+            w, v = _card()
+            v.addWidget(section(title))
+            f = _Form()
+            v.addLayout(f)
+            col.addWidget(w)
+            self.cards.append(w)
+            return v, f
+
+        # ---- aparência
+        v, f = card("Aparência")
+        self.orig_look = {k: s.get(k, d) for k, d in (("theme", "auto"), ("kde_accent", True), ("animations", True))}
+        self.theme_cb = QComboBox()
+        for key, name in theme.NAMES.items():
+            self.theme_cb.addItem(name, key)
+        self.theme_cb.setCurrentIndex(max(0, self.theme_cb.findData(self.orig_look["theme"])))
+        kde = theme.kde_info()
+        hint = None
+        if theme.is_plasma() or kde["dark"] is not None:
+            how = "escuro" if kde["dark"] else "claro" if kde["dark"] is not None else "?"
+            hint = f"Plasma detectado: esquema {how}" + (f", destaque {kde['accent']}" if kde["accent"] else "") + "."
+        f.row("Tema", self.theme_cb, hint=hint)
+        self.accent = QCheckBox("Usar a cor de destaque do Plasma")
+        self.accent.setChecked(bool(self.orig_look["kde_accent"]))
+        f.row("Cores", self.accent)
+        self.anims = QCheckBox("Animações (seguem a velocidade definida no Plasma)")
+        self.anims.setChecked(bool(self.orig_look["animations"]))
+        f.row("Movimento", self.anims,
+              hint="As animações estão desligadas nas configurações do Plasma." if kde["anim"] == 0 else None)
+        self.restart_bar = QWidget()
+        self.restart_bar.setObjectName("Updatebar")
+        self.restart_bar.setAttribute(Qt.WA_StyledBackground, True)
+        rl = QHBoxLayout(self.restart_bar)
+        rl.setContentsMargins(12, 6, 8, 6)
+        rl.addWidget(QLabel("O novo visual é aplicado ao reiniciar o NetScope."), 1)
+        rl.addWidget(btn("Reiniciar agora", "blue", self._restart))
+        self.restart_bar.hide()
+        v.addWidget(self.restart_bar)
+        for w in (self.theme_cb,):
+            w.currentIndexChanged.connect(self._save_look)
+        for w in (self.accent, self.anims):
+            w.toggled.connect(self._save_look)
+
+        # ---- janela
+        v, f = card("Janela")
+        self.side_vis = QCheckBox("Mostrar a barra lateral (F9)")
+        self.side_vis.toggled.connect(lambda on: not self._busy and win.set_sidebar_visible(on))
+        f.row("Barra lateral", self.side_vis)
+        self.side_compact = QCheckBox("Compacta: só os ícones")
+        self.side_compact.toggled.connect(lambda on: not self._busy and win.sidebar.set_compact(on))
+        f.row("", self.side_compact)
+
+        # ---- varredura
+        v, f = card("Varredura")
+        self.autostart = QCheckBox("Varrer a rede ao abrir o NetScope")
+        self.autostart.toggled.connect(lambda on: self._set("autostart", on))
+        f.row("Ao abrir", self.autostart)
+        f.row("Detecção", btn("Opções da varredura…", None, win.scan_page.options),
+              hint="Tempo de espera, tentativas, ARP, portas, nomes e SNMP/UPnP.")
+
+        # ---- mapa
+        v, f = card("Mapa")
+        self.map_kind = QComboBox()
+        self.map_kind.addItem("Círculo (roteador no centro)", "radial")
+        self.map_kind.addItem("Árvore (internet no topo)", "tree")
+        self.map_kind.currentIndexChanged.connect(
+            lambda _i: not self._busy and win.map_page.set_kind(self.map_kind.currentData()))
+        f.row("Desenho", self.map_kind)
+        self.map_group = QComboBox()
+        self.map_group.addItem("Tipo de aparelho", "type")
+        self.map_group.addItem("Fabricante", "vendor")
+        self.map_group.currentIndexChanged.connect(self._set_group)
+        f.row("Agrupar por", self.map_group)
+        self.map_legend = QCheckBox("Mostrar a legenda das cores e animações")
+        self.map_legend.toggled.connect(
+            lambda on: not self._busy and win.map_page.view.legend_on != on and win.map_page.view.toggle_legend())
+        f.row("Legenda", self.map_legend)
+
+        # ---- monitor
+        v, f = card("Monitor")
+        f.row("Vigilância", btn("Configurar o monitor…", None, win.monitor_page.configure),
+              hint="O que vigiar, intervalo, notificações e iniciar junto com o sistema.")
+
+        # ---- atualizações
+        v, f = card("Atualizações")
+        self.auto = QCheckBox("Procurar atualizações automaticamente")
+        self.inst = QCheckBox("Baixar e instalar sozinho (a versão nova vale ao reiniciar)")
+        self.auto.toggled.connect(self._save_upd)
+        self.inst.toggled.connect(self._save_upd)
+        where = updater.install_target().replace(os.path.expanduser("~"), "~")
+        f.row("Automático", self.auto)
+        f.row("", self.inst, hint=f"As versões novas vêm dos lançamentos do GitHub e são instaladas em {where}.")
+        f.row("Agora", btn("Procurar atualizações", None, win._check_updates))
+
+        # ---- atalhos
+        v, f = card("Atalhos de teclado")
+        for keys, what in SHORTCUTS:
+            k = QLabel(keys)
+            k.setObjectName("Shortcut")
+            k.setAlignment(Qt.AlignCenter)
+            box = QHBoxLayout()
+            box.addStretch(1)
+            box.addWidget(k)
+            f.addLayout(box, f.r, 0)
+            f.addWidget(QLabel(what), f.r, 1)
+            f.r += 1
+
+        # ---- ajuda
+        v, f = card("Ajuda e suporte")
+        f.row("NetScope no GitHub",
+              btn("Página do projeto", None, lambda: actions.open_url(f"https://github.com/{GITHUB_REPO}")),
+              btn("Todas as versões", "tool", lambda: actions.open_url(f"https://github.com/{GITHUB_REPO}/releases")))
+        f.row("Problemas",
+              btn("Informar um problema", None, lambda: actions.open_url(f"https://github.com/{GITHUB_REPO}/issues")),
+              hint="Dica: o botão “Copiar relatório” do Diagnóstico ajuda a descrever o seu sistema.")
+        col.addStretch(1)
+
+    # ---------------------------------------------------------------- valores
+    def sync(self):
+        """Lê o estado atual (pode ter mudado por atalho, pela barra do mapa etc.)."""
+        self._busy = True
+        s = store.settings()
+        w = self.win
+        self.side_vis.setChecked(w.sidebar.isVisible() or s.get("sidebar", True))
+        self.side_compact.setChecked(w.sidebar.compact)
+        self.autostart.setChecked(bool(s.get("autostart", True)))
+        self.map_kind.setCurrentIndex(max(0, self.map_kind.findData(w.map_page.view.kind)))
+        self.map_group.setCurrentIndex(max(0, self.map_group.findData(w.map_page.view.mode)))
+        self.map_legend.setChecked(bool(w.map_page.view.legend_on))
+        self.auto.setChecked(bool(s.get("auto_update", True)))
+        self.inst.setChecked(bool(s.get("auto_install", True)))
+        self.inst.setEnabled(self.auto.isChecked())
+        self._busy = False
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.sync()
+        QTimer.singleShot(0, self._enter)
+
+    def _enter(self):
+        if not anim.enabled():
+            return
+        for i, w in enumerate(self.cards):
+            QTimer.singleShot(int(i * anim.duration(45)), lambda w=w: anim.fade_in(w, anim.LONG, offset=12))
+
+    def _set(self, k, v):
+        if self._busy:
+            return
+        s = store.settings()
+        s[k] = v
+        store.save_settings(s)
+
+    def _set_group(self, _i):
+        if self._busy:
+            return
+        mp = self.win.map_page
+        mp.group_cb.setCurrentIndex(max(0, mp.group_cb.findData(self.map_group.currentData())))
+
+    def _save_upd(self):
+        if self._busy:
+            return
+        s = store.settings()
+        s["auto_update"] = self.auto.isChecked()
+        s["auto_install"] = self.inst.isChecked()
+        store.save_settings(s)
+        self.inst.setEnabled(self.auto.isChecked())
+
+    def _save_look(self, *_):
+        new = {"theme": self.theme_cb.currentData(), "kde_accent": self.accent.isChecked(),
+               "animations": self.anims.isChecked()}
+        s = store.settings()
+        s.update(new)
+        store.save_settings(s)
+        changed = new != self.orig_look
+        if changed and not self.restart_bar.isVisible():
+            self.restart_bar.show()
+            anim.fade_in(self.restart_bar, anim.LONG)
+        elif not changed:
+            self.restart_bar.hide()
+
+    def _restart(self):
+        from ..update_ui import restart_app
+        QTimer.singleShot(0, restart_app)

@@ -24,7 +24,7 @@ chmod +x NetScope-*-x86_64.AppImage
 
 O NetScope se **atualiza sozinho**: procura versões novas aqui no GitHub, o próprio app baixa, confere a soma
 SHA-256 e troca o AppImage (ou instala em `~/Applications` se não puder trocar). A versão nova vale ao
-reiniciar. Dá para acompanhar e desligar em ☰ → Sobre o NetScope.
+reiniciar. Dá para acompanhar em Sobre o NetScope e desligar em Configurações (barra lateral).
 
 ## Mapa da rede
 
@@ -36,7 +36,7 @@ quem não responde some e volta) e dá para arrastar, aproximar, buscar e export
 ## Visual do KDE Plasma 6
 
 O tema padrão é o **Breeze** do Plasma 6. No modo automático o NetScope acompanha o esquema de cores
-(claro/escuro), a cor de destaque e a velocidade das animações configurados no Plasma. Em ⚙ Preferências
+(claro/escuro), a cor de destaque e a velocidade das animações configurados no Plasma. Em Configurações
 dá para escolher Breeze Claro, Breeze Escuro ou o tema clássico.
 
 ## Rodar a partir do código

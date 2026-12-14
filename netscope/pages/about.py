@@ -1,12 +1,11 @@
-"""Página SOBRE (dentro da janela principal, aberta pelo menu ☰) com a seção de atualizações."""
-import os
+"""Página SOBRE (dentro da janela principal, no rodapé da barra lateral) com a seção de atualizações."""
 import time
 
 from PySide6.QtCore import Qt, QTimer, QEasingCurve, QPropertyAnimation, QAbstractAnimation
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QGridLayout, QCheckBox,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QGridLayout,
                                QProgressBar, QGraphicsOpacityEffect)
 
-from scopekit import theme, anim, updater
+from scopekit import theme, anim
 from scopekit.ui import label, section, btn, tx
 from .. import icons, oui, actions, store, VERSION, GITHUB_REPO
 
@@ -111,18 +110,11 @@ class AboutPage(QScrollArea):
         self.upd_prog = QProgressBar()
         self.upd_prog.hide()
         uv.addWidget(self.upd_prog)
-        s = store.settings()
-        self.auto = QCheckBox("Procurar atualizações automaticamente")
-        self.auto.setChecked(bool(s.get("auto_update", True)))
-        self.inst = QCheckBox("Baixar e instalar sozinho (a versão nova vale ao reiniciar)")
-        self.inst.setChecked(bool(s.get("auto_install", True)))
-        self.inst.setEnabled(self.auto.isChecked())
-        self.auto.toggled.connect(self._save_opts)
-        self.inst.toggled.connect(self._save_opts)
-        uv.addWidget(self.auto)
-        uv.addWidget(self.inst)
-        where = updater.install_target().replace(os.path.expanduser("~"), "~")
-        uv.addWidget(label(f"As versões novas vêm dos lançamentos do GitHub e são instaladas em {where}.", muted=True))
+        orow = QHBoxLayout()
+        orow.addWidget(label("Atualização automática ligada ou desligada:", muted=True, wrap=False))
+        orow.addWidget(btn("Abrir em Configurações", "tool", lambda: win.go("settings")))
+        orow.addStretch(1)
+        uv.addLayout(orow)
         col.addWidget(upd)
         self.cards.append(upd)
         self.mode, self.info, self.path = "check", None, None
@@ -199,13 +191,6 @@ class AboutPage(QScrollArea):
         self.mode = "check"
         self.upd_b.setText(tx("Procurar atualizações"))
         self.upd_b.setEnabled(True)
-
-    def _save_opts(self):
-        s = store.settings()
-        s["auto_update"] = self.auto.isChecked()
-        s["auto_install"] = self.inst.isChecked()
-        store.save_settings(s)
-        self.inst.setEnabled(self.auto.isChecked())
 
     def _upd_action(self):
         u = self.win.updater

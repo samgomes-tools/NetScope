@@ -15,11 +15,13 @@
 - Controles flutuantes de zoom e legenda das cores; a internet mostra o nome do provedor depois do teste de conexão.
 
 ### Layout no padrão do KDE
-- **Barra de menus no topo** (Arquivo, Exibir, Ferramentas, Configurações, Ajuda), como nos apps do KDE, com
-  atalhos: F5 varre, Ctrl+1…5 troca de página, Ctrl+E exporta, Ctrl+T testa a conexão, Ctrl+Q sai.
-  Ctrl+M oculta/mostra a barra de menus (oculta, os menus ficam no botão ☰ do cabeçalho).
+- Página **Configurações** dentro da janela (rodapé da barra lateral), no estilo das Configurações do Sistema:
+  aparência, barra lateral, varredura ao abrir e opções, mapa (desenho, agrupamento, legenda), monitor,
+  atualizações, lista de atalhos de teclado e ajuda (página do projeto, informar um problema).
+- Atalhos: F5 varre, Ctrl+1…5 troca de página, Ctrl+F busca, Ctrl+E exporta, Ctrl+T testa a conexão,
+  F9 barra lateral, Ctrl+, configurações, Ctrl+Q sai.
 - **Barra lateral** como a das Configurações do Sistema: seções Rede, Vigilância e Sistema, destaque que
-  desliza até o item escolhido, contador de alertas no Monitor, Preferências e Sobre no rodapé.
+  desliza até o item escolhido, contador de alertas no Monitor, Configurações e Sobre no rodapé.
   Pode ficar **compacta** (só ícones, com transição animada) ou ser ocultada com F9.
 - Cabeçalho da página com título e descrição (troca com animação), estado e ações à direita.
 - A lista e o mapa usam a largura toda; as ações dos aparelhos ficam no menu do botão direito, que ganhou
@@ -41,7 +43,7 @@ Na lista (bolinha de status), no mapa (ligação e ícone) e nas legendas, sempr
   destaque na cor do sistema, rótulos sem CAIXA ALTA e fonte Noto Sans.
 - Modo **Automático**: segue o esquema de cores do Plasma (claro/escuro) e a **cor de destaque** escolhida
   nas Configurações do Sistema. Fora do Plasma usa a preferência do GNOME/Qt.
-- O tema clássico (azul) continua disponível em ⚙ Preferências.
+- O tema clássico (azul) continua disponível em Configurações.
 
 ### Animações do Plasma
 - Troca de abas deslizando e esmaecendo, como nas Configurações do Sistema.
@@ -50,7 +52,7 @@ Na lista (bolinha de status), no mapa (ligação e ícone) e nas legendas, sempr
 - Menus, listas e dicas esmaecem ao abrir.
 - Cartões do Monitor trocam de estado com transição; a tela Sobre entra em cascata.
 - A duração segue a **velocidade das animações** do Plasma; em "Instantânea" (ou desligando em
-  Preferências) as animações param.
+  Configurações) as animações param.
 
 ### Atualização automática
 - O NetScope procura versões novas nos lançamentos do GitHub ao abrir (no máximo a cada 6 horas).
@@ -58,7 +60,7 @@ Na lista (bolinha de status), no mapa (ligação e ícone) e nas legendas, sempr
   AppImage; basta reiniciar. Se o AppImage não puder ser substituído (ou rodando pelo código-fonte), a versão
   nova é instalada em `~/Applications`.
 - Enquanto o app fica aberto, procura de novo a cada 6 horas.
-- Botão "Procurar atualizações" na tela Sobre e opções em ⚙ Preferências.
+- Botão "Procurar atualizações" na tela Sobre e opções em Configurações.
 - O atualizador usa o último lançamento publicado no GitHub que tenha um AppImage anexado.
 
 ## 1.3.1

@@ -3,7 +3,7 @@ import os
 import sys
 import time
 
-from PySide6.QtCore import Qt, QTimer, QSize, QPoint
+from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QFileDialog, QLineEdit)
@@ -22,9 +22,9 @@ from .pages.conn import ConnPage
 from .monitor import Monitor
 from .advanced import HELPER
 from .pages.about import AboutPage
-from .update_ui import Updater, UpdateBar, open_prefs, should_auto_check
+from .update_ui import Updater, UpdateBar, should_auto_check
+from .pages.settings import SettingsPage
 from .sidebar import Sidebar
-from . import GITHUB_REPO
 
 
 class Pill(QLabel):
@@ -171,6 +171,7 @@ class MainWindow(QMainWindow):
     SECTIONS = [("Rede", ("scan", "map")), ("Vigilância", ("mon", "conn")), ("Sistema", ("diag",))]
     TITLES = {k: (t, sub) for k, t, _i, sub in PAGES}
     TITLES["about"] = ("Sobre o NetScope", "Versão, atualizações e créditos")
+    TITLES["settings"] = ("Configurações", "Aparência, janela, varredura, mapa, monitor e atualizações")
 
     def __init__(self, minimized=False):
         super().__init__()
@@ -195,7 +196,7 @@ class MainWindow(QMainWindow):
         # ---------------- barra lateral (navegação), como nas Configurações do Sistema do Plasma 6
         info = {k: (t, ic, sub) for k, t, ic, sub in self.PAGES}
         sections = [(title, [(k, info[k][0], info[k][1], info[k][2]) for k in keys]) for title, keys in self.SECTIONS]
-        footer = [("prefs", "Preferências", "prefs", "Aparência, animações e atualizações"),
+        footer = [("settings", "Configurações", "prefs", "Aparência, janela, varredura, mapa, monitor e atualizações"),
                   ("about", "Sobre o NetScope", "about", "Versão, atualizações e créditos")]
         self.sidebar = Sidebar(sections, footer, compact=s.get("sidebar_compact", False))
         self.sidebar.navigate.connect(self._nav)
@@ -243,12 +244,6 @@ class MainWindow(QMainWindow):
         hl.addSpacing(6)
         self.refresh_b = btn("⟳ ATUALIZAR", None, self.refresh_current)
         hl.addWidget(self.refresh_b)
-        self.menu_b = btn("", "tool", tip="Menu (a barra de menus está oculta: Ctrl+M mostra de novo)")
-        self.menu_b.setIcon(QIcon(icons.nav_pixmap("menu", P["text"])))
-        self.menu_b.setIconSize(QSize(20, 20))
-        self.menu_b.setFixedSize(38, 34)
-        self.menu_b.clicked.connect(self._show_menu)
-        hl.addWidget(self.menu_b)
         v.addWidget(head)
 
         self.updater = Updater(self)
@@ -274,12 +269,15 @@ class MainWindow(QMainWindow):
         self.conn_page = ConnPage(self)
         self.diag_page = DiagPage(self)
         self.about_page = AboutPage(self)
+        self.settings_page = SettingsPage(self)
         self.pages = {"scan": self.scan_page, "map": self.map_page, "mon": self.monitor_page, "conn": self.conn_page,
-                      "diag": self.diag_page, "about": self.about_page}
+                      "diag": self.diag_page, "about": self.about_page,
+                      "settings": self.settings_page}
         for k, *_ in self.PAGES:
             self.stack.addWidget(self.pages[k])
         self.stack.addWidget(self.about_page)
-        self._build_menus(s)
+        self.stack.addWidget(self.settings_page)
+        self._build_shortcuts()
 
         self._toast = QLabel(self)
         self._toast.setObjectName("Toast")
@@ -319,98 +317,37 @@ class MainWindow(QMainWindow):
     def show_about(self):
         self.go("about")
 
-    # ------------------------------------------------------------------ menus no topo (padrão dos apps do KDE)
-    def _build_menus(self, s):
-        from PySide6.QtGui import QAction, QKeySequence, QActionGroup
-        P = theme.pal()
-        mb = self.menuBar()
-        self.menus = []
+    # ------------------------------------------------------------------ atalhos de teclado
+    def _build_shortcuts(self):
+        """Atalhos da janela (sem barra de menus: as funções ficam na barra lateral, nas barras de cada página e
+        em Configurações, que lista todos os atalhos)."""
+        from PySide6.QtGui import QShortcut, QKeySequence
 
-        def menu(title):
-            m = mb.addMenu(title)
-            self.menus.append(m)
-            return m
+        def key(seq, slot):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.setContext(Qt.ApplicationShortcut)
+            sc.activated.connect(slot)
 
-        def act(m, text, slot, key=None, icon=None, checkable=False, checked=False):
-            a = QAction(text, self)
-            if icon:
-                a.setIcon(icon)
-            if key:
-                a.setShortcut(QKeySequence(key))
-                a.setShortcutContext(Qt.ApplicationShortcut)
-            if checkable:
-                a.setCheckable(True)
-                a.setChecked(checked)
-                a.toggled.connect(slot)
-            else:
-                a.triggered.connect(slot)
-            m.addAction(a)
-            self.addAction(a)  # atalho funciona mesmo com a barra de menus oculta
-            return a
+        key("F5", self._menu_scan)
+        for i, (k, *_r) in enumerate(self.PAGES):
+            key(f"Ctrl+{i + 1}", lambda kk=k: self.go(kk))
+        key("F9", self.toggle_sidebar)
+        key("Ctrl+F", self._focus_search)
+        key("Ctrl+E", lambda: self.export_hosts(self.scan_page.tree.visible_hosts(), "varredura"))
+        key("Ctrl+T", self._test_conn)
+        key("Ctrl+,", lambda: self.go("settings"))
+        key("Ctrl+Q", self.close)
 
-        def ticon(name, fallback):
-            return QIcon.fromTheme(name, QIcon(icons.nav_pixmap(fallback, P["text"])))
+    def _focus_search(self):
+        p = self.stack.currentWidget()
+        if p is self.scan_page or p is self.map_page:
+            p.search.setFocus()
+            p.search.selectAll()
 
-        m = menu("&Arquivo")
-        self.act_scan = act(m, "Iniciar varredura", self._menu_scan, "F5", ticon("view-refresh", "scan"))
-        act(m, "Exportar lista de aparelhos…",
-            lambda: self.export_hosts(self.scan_page.tree.visible_hosts(), "varredura"), "Ctrl+E",
-            QIcon.fromTheme("document-export"))
-        act(m, "Exportar mapa como imagem…", lambda: (self.go("map"), self.map_page.export()), None,
-            QIcon.fromTheme("image-x-generic"))
-        m.addSeparator()
-        act(m, "Sair", self._quit, "Ctrl+Q", QIcon.fromTheme("application-exit"))
-
-        m = menu("&Exibir")
-        for i, (k, t, ic, _sub) in enumerate(self.PAGES):
-            act(m, t, lambda _=False, kk=k: self.go(kk), f"Ctrl+{i + 1}", QIcon(icons.nav_pixmap(ic, P["text"])))
-        m.addSeparator()
-        mm = m.addMenu("Desenho do mapa")
-        grp = QActionGroup(self)
-        for key, txt in (("radial", "Círculo"), ("tree", "Árvore")):
-            a = QAction(txt, self, checkable=True)
-            a.setChecked(self.map_page.view.kind == key)
-            a.triggered.connect(lambda _=False, kk=key: (self.map_page.set_kind(kk), self.go("map")))
-            grp.addAction(a)
-            mm.addAction(a)
-        self.map_kind_actions = grp
-        act(m, "Mostrar legenda do mapa", lambda on: self.map_page.view.legend_on != on and
-            self.map_page.view.toggle_legend(), None, None, True, self.map_page.view.legend_on)
-        m.addSeparator()
-        self.act_sidebar = act(m, "Mostrar barra lateral", self.set_sidebar_visible, "F9", None, True,
-                               self.sidebar.isVisible())
-        self.act_compact = act(m, "Barra lateral compacta", lambda on: self.sidebar.set_compact(on), None, None,
-                               True, self.sidebar.compact)
-        self.sidebar.compactChanged.connect(lambda on: self.act_compact.setChecked(on))
-
-        m = menu("&Ferramentas")
-        act(m, "Testar a conexão", lambda: (self.go("conn"), self.conn_page.toggle()
-                                            if not (self.conn_page.thread and self.conn_page.thread.is_alive())
-                                            else None), "Ctrl+T", QIcon(icons.nav_pixmap("conn", P["text"])))
-        act(m, "Iniciar / parar o monitor", lambda: (self.go("mon"), self.monitor_page.toggle()), None,
-            QIcon(icons.nav_pixmap("mon", P["text"])))
-        act(m, "Verificar servidores DHCP", lambda: (self.go("mon"), self.monitor_page.check_dhcp()))
-        m.addSeparator()
-        act(m, "Ligar computador (Wake-on-LAN)…", self.actions.manual_wol)
-        act(m, "Diagnóstico do sistema", lambda: self.go("diag"), None, QIcon(icons.nav_pixmap("diag", P["text"])))
-
-        m = menu("&Configurações")
-        self.act_menubar = act(m, "Mostrar barra de menus", self.set_menubar_visible, "Ctrl+M", None, True,
-                               s.get("menubar", True))
-        m.addSeparator()
-        act(m, "Opções da varredura…", self.scan_page.options, None, QIcon.fromTheme("configure"))
-        act(m, "Configurar o monitor…", self.monitor_page.configure)
-        act(m, "Configurar o NetScope…", lambda: open_prefs(self), "Ctrl+Shift+,",
-            QIcon(icons.nav_pixmap("prefs", P["text"])))
-
-        m = menu("A&juda")
-        act(m, "Procurar atualizações", self._check_updates, None,
-            QIcon.fromTheme("update-none", QIcon(icons.nav_pixmap("scan", P["text"]))))
-        act(m, "Página do NetScope no GitHub", lambda: actions.open_url(f"https://github.com/{GITHUB_REPO}"))
-        act(m, "Informar um problema", lambda: actions.open_url(f"https://github.com/{GITHUB_REPO}/issues"))
-        m.addSeparator()
-        act(m, "Sobre o NetScope", self.show_about, None, QIcon(icons.nav_pixmap("about", P["text"])))
-        self.set_menubar_visible(s.get("menubar", True), save=False)
+    def _test_conn(self):
+        self.go("conn")
+        if not (self.conn_page.thread and self.conn_page.thread.is_alive()):
+            self.conn_page.toggle()
 
     def _menu_scan(self):
         if self.stack.currentWidget() not in (self.scan_page, self.map_page):
@@ -422,23 +359,10 @@ class MainWindow(QMainWindow):
         if self.about_page.mode == "check":
             self.about_page._upd_action()
 
-    def _quit(self):
-        self.close()
-
     def _save_ui(self, k, v):
         s = store.settings()
         s[k] = v
         store.save_settings(s)
-
-    def set_menubar_visible(self, on, save=True):
-        self.menuBar().setVisible(on)
-        self.menu_b.setVisible(not on)  # sem a barra de menus, o ☰ do cabeçalho mostra os mesmos menus
-        if self.act_menubar.isChecked() != on:
-            self.act_menubar.setChecked(on)
-        if save:
-            self._save_ui("menubar", on)
-            if not on:
-                self.toast("Barra de menus oculta · Ctrl+M mostra de novo")
 
     def set_sidebar_visible(self, on):
         if on == self.sidebar.isVisible():
@@ -449,29 +373,15 @@ class MainWindow(QMainWindow):
         else:
             self.sidebar.hide()
         self.side_b.setVisible(not on)
-        if self.act_sidebar.isChecked() != on:
-            self.act_sidebar.setChecked(on)
         self._save_ui("sidebar", on)
+        if not on:
+            self.toast("Barra lateral oculta · F9 ou o botão no cabeçalho mostra de novo")
 
     def toggle_sidebar(self):
         self.set_sidebar_visible(not self.sidebar.isVisible())
 
     def _nav(self, key):
-        if key == "prefs":
-            open_prefs(self)
-        else:
-            self.go(key)
-
-    def _show_menu(self):
-        """☰ do cabeçalho (quando a barra de menus está oculta): os mesmos menus da barra."""
-        from PySide6.QtWidgets import QMenu
-        m = QMenu(self)
-        for sub in self.menus:
-            m.addMenu(sub)
-        m.addSeparator()
-        m.addAction(self.act_menubar)
-        b = self.menu_b
-        m.exec(b.mapToGlobal(b.rect().bottomRight()) - QPoint(m.sizeHint().width(), -2))
+        self.go(key)
 
     def update_badge(self):
         """Número de alertas (erros e avisos) que chegaram desde a última visita à aba Monitor."""
