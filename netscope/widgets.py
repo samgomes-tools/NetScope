@@ -1,12 +1,13 @@
 """Lista de aparelhos e painel lateral de detalhes, usados nas abas Varredura, Favoritos e Histórico."""
 import time
 
-from PySide6.QtCore import Qt, Signal, QRectF
-from PySide6.QtGui import QPainter, QFont, QFontMetrics, QColor, QPen
-from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QTreeWidget, QTreeWidgetItem, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+from PySide6.QtCore import Qt, Signal, QRectF, QPointF, QTimer
+from PySide6.QtGui import QPainter, QFont, QFontMetrics, QColor, QPen, QIcon
+from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QStyleOptionViewItem, QApplication, QTreeWidget, QTreeWidgetItem, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QScrollArea, QGridLayout, QHeaderView, QAbstractItemView, QLayout, QMenu, QFrame)
 
 from scopekit import anim
+from . import status as sts
 from scopekit.ui import btn, label, section, clear_layout, tx
 from . import icons
 from .scanner import sort_key
@@ -22,6 +23,7 @@ ROLE_SORT = Qt.UserRole + 1
 
 
 ROLE_PILLS = Qt.UserRole + 7
+ROLE_STATE = Qt.UserRole + 8  # estado animado da bolinha (status.py)
 PILL_COLORS = {"web": tc("#47bfff"), "remote": tc("#a4d007"), "files": tc("#c792ea"), "print": tc("#ffcf6b"), "media": tc("#ff8a65"),
                "other": tc("#8f98a0")}
 _PILL_KIND = {"HTTP": "web", "HTTPS": "web", "Proxmox": "web", "Webmin": "web", "Plex": "media",
@@ -51,6 +53,18 @@ class PillDelegate(QStyledItemDelegate):
     """Desenha os serviços como etiquetas coloridas."""
 
     def paint(self, p, opt, idx):
+        st = idx.data(ROLE_STATE) if idx.column() == C_STATUS else None
+        if st:  # bolinha de status com a animação do estado
+            self.initStyleOption(opt, idx)
+            opt.icon = QIcon()
+            opt.features &= ~QStyleOptionViewItem.HasDecoration
+            w = opt.widget
+            (w.style() if w else QApplication.style()).drawControl(QStyle.CE_ItemViewItem, opt, p, w)
+            r = opt.rect
+            sel = bool(opt.state & QStyle.State_Selected)
+            sts.paint_dot(p, QPointF(r.x() + min(r.width() / 2, 12), r.center().y() + 0.5), 4.2, st,
+                          outline="#ffffff" if sel else None)
+            return
         pills = idx.data(ROLE_PILLS)
         if not pills:
             return super().paint(p, opt, idx)
@@ -155,7 +169,6 @@ class HostTree(QTreeWidget):
         hv.customContextMenuRequested.connect(self._header_menu)
         self._default_layout()
         self._restore_columns()
-        from PySide6.QtCore import QTimer
         self._save_t = QTimer(self)
         self._save_t.setSingleShot(True)
         self._save_t.timeout.connect(self._save_columns)
@@ -166,6 +179,11 @@ class HostTree(QTreeWidget):
         self.items = {}
         self.hosts = {}
         self._sig = {}
+        self._states = {}
+        # anima só a coluna de status, e só se houver algum aparelho com estado animado
+        self._anim_t = QTimer(self)
+        self._anim_t.setInterval(40)
+        self._anim_t.timeout.connect(self._tick_status)
         self.filter_fn = None
         self.search = ""
         self.itemSelectionChanged.connect(self._sel)
@@ -276,6 +294,23 @@ class HostTree(QTreeWidget):
         self.items.clear()
         self.hosts.clear()
         self._sig.clear()
+        self._states.clear()
+
+    def _tick_status(self):
+        if self.isColumnHidden(C_STATUS) or not any(v in sts.ANIMATED for v in self._states.values()):
+            return
+        hv = self.header()
+        x = hv.sectionViewportPosition(C_STATUS)
+        self.viewport().update(x - 2, 0, hv.sectionSize(C_STATUS) + 4, self.viewport().height())
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if anim.enabled():
+            self._anim_t.start()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self._anim_t.stop()
 
     def current_host(self):
         it = self.currentItem()
@@ -294,9 +329,14 @@ class HostTree(QTreeWidget):
             it = _Item()
             it.setData(0, Qt.UserRole, h.ip)
         st = host_state(h)
+        ast = sts.state(h)
         it.setIcon(C_STATUS, icons.dot_icon(st))
+        it.setData(C_STATUS, ROLE_STATE, ast)
+        self._states[h.ip] = ast
         it.setData(C_STATUS, ROLE_SORT, {"new": 0, "on": 1, "arp": 2, "off": 3}[st])
-        it.setToolTip(C_STATUS, state_text(h) + (" · NOVO" if h.is_new else ""))
+        lat = sts.link_state(h)
+        it.setToolTip(C_STATUS, state_text(h) + (" · NOVO" if h.is_new else "") +
+                      (f"\n{sts.TEXT[lat].capitalize()}" if lat in (sts.SLOW, sts.LAG) else ""))
         if h.name:
             it.setText(C_NAME, h.name)
             it.setData(C_NAME, Qt.ForegroundRole, None)
@@ -377,6 +417,7 @@ class HostTree(QTreeWidget):
         it = self.items.pop(ip, None)
         self.hosts.pop(ip, None)
         self._sig.pop(ip, None)
+        self._states.pop(ip, None)
         if it:
             self.takeTopLevelItem(self.indexOfTopLevelItem(it))
 

@@ -261,6 +261,11 @@ def nav_pixmap(name, color, size=20):
         p.setBrush(col)
         p.setPen(Qt.NoPen)
         p.drawEllipse(QPointF(12, 7.2), 1.2, 1.2)
+    elif name == "sidebar":  # painel lateral (mostrar/recolher)
+        p.drawRoundedRect(QRectF(3, 4.5, 18, 15), 2.5, 2.5)
+        p.drawLine(QPointF(9, 4.5), QPointF(9, 19.5))
+        for y in (8.5, 11.5, 14.5):
+            p.drawLine(QPointF(5.2, y), QPointF(6.8, y))
     elif name == "menu":  # hambúrguer
         for y in (6.5, 12, 17.5):
             p.drawLine(QPointF(4, y), QPointF(20, y))

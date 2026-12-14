@@ -30,7 +30,8 @@ reiniciar. Dá para acompanhar e desligar em ☰ → Sobre o NetScope.
 
 A aba **Mapa** desenha a rede em **círculo** (roteador no centro) ou em **árvore**, com os aparelhos
 agrupados por tipo ou fabricante. A cor de cada ligação mostra a latência, o "tráfego" anima as ligações,
-aparelhos fora do ar ficam tracejados e dá para arrastar, aproximar, buscar e exportar o mapa em PNG.
+cada estado tem sua animação (ping médio respira, ping alto pulsa e trava, quem não pinga fica "sondando",
+quem não responde some e volta) e dá para arrastar, aproximar, buscar e exportar o mapa em PNG.
 
 ## Visual do KDE Plasma 6
 

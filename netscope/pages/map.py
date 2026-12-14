@@ -9,8 +9,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QFi
 
 from scopekit import theme, anim
 from scopekit.ui import btn, label, vsep
-from scopekit.theme import c as tc
 from .. import icons, store
+from .. import status as sts
 from ..widgets import SidePanel, build_menu
 
 # grupos: (chave, nome, tipos de aparelho)
@@ -51,27 +51,12 @@ def group_title(key, mode):
 
 
 def host_state(h):
-    if h.conflict:
-        return "conflict"
-    if not h.alive or getattr(h, "_gone", False):
-        return "off"
-    if h.is_new:
-        return "new"
-    if h.method == "ARP":
-        return "arp"
-    return "on"
+    """Estado da bolinha (status.py): ok, slow, lag, noping, off, new, conflict."""
+    return sts.state(h)
 
 
 def lat_color(h):
-    st = host_state(h)
-    if st == "off":
-        return QColor(tc("#4f5a66"))
-    if st == "conflict":
-        return QColor(tc("#ff6b6b"))
-    lat = h.latency
-    if lat is None:
-        return QColor(tc("#8f98a0"))
-    return QColor(tc("#a4d007") if lat < 20 else tc("#ffcf6b") if lat < 100 else tc("#ff6b6b"))
+    return sts.color(sts.link_state(h) if not h.conflict else sts.CONFLICT)
 
 
 def _ipkey(h):
@@ -344,10 +329,11 @@ class MapView(QWidget):
         if self.width() < 50 or b.width() <= 0:
             return
         # área livre: sem a legenda (embaixo à esquerda) e os botões de zoom (à direita)
+        # a legenda (quando aberta) ocupa uma faixa embaixo: o mapa se encaixa acima dela
+        ah = self.height() - (self._legend_rect().height() + 24 if self.legend_on else 20)
         aw = self.width() - 70
-        ah = self.height() - (150 if self.legend_on and self.kind == "tree" else 20)
         s = max(0.25, min(aw / b.width(), ah / b.height(), 1.15))
-        off = QPointF(aw / 2 - b.center().x() * s, ah / 2 + 4 - b.center().y() * s)
+        off = QPointF(aw / 2 + 10 - b.center().x() * s, ah / 2 + 4 - b.center().y() * s)
         self._animate_view(s, off, animate)
 
     def _animate_view(self, s, off, animate=True):
@@ -486,21 +472,16 @@ class MapView(QWidget):
                 if h is None:
                     continue
                 pts = self._edge_dev(hub, self.point(ip))
-                col = lat_color(h)
-                st = host_state(h)
-                pen = QPen(col, 2.6 if ip in (self.sel_ip, self.hover_ip) else 1.7)
-                if st == "off":
-                    pen.setStyle(Qt.DashLine)
+                ls = sts.CONFLICT if h.conflict else sts.link_state(h)
                 p.setOpacity((1.0 if match(h) else 0.18) * min(1.0, self.appear(ip) + 0.05))
-                p.setPen(pen)
-                p.drawPath(self._path(pts))
-                if st != "off" and match(h):
+                self._draw_link(p, pts, ls, now, 2.6 if ip in (self.sel_ip, self.hover_ip) else 1.7,
+                                (di * 0.37) % 1, particles=animated and self._t >= 1 and match(h))
+                if ls not in (sts.OFF, sts.NOPING) and match(h):
                     any_on = True
-                    flows.append((pts, col, 1.0 + min(2.0, (h.latency or 1) / 40), (di * 0.37) % 1))
             if any_on:
                 flows.append((main, QColor(P["accent"]), 1.6, gi * 0.21 % 1))
         p.setOpacity(1.0)
-        if animated and self._t >= 1:  # "tráfego": pontinhos correndo nas ligações (mais lentos com mais latência)
+        if animated and self._t >= 1:  # tráfego nas ligações principais (roteador -> grupo) e da internet
             p.setPen(Qt.NoPen)
             for pts, col, slow, seed in flows:
                 for k in range(2):
@@ -555,15 +536,91 @@ class MapView(QWidget):
                 x += step
             y += step
 
+    @staticmethod
+    def _draw_link(p, pts, ls, t, width, seed=0.0, particles=True):
+        """Ligação de um aparelho, com a animação própria do estado:
+        ok: tráfego rápido · slow: um pacote lento com rastro · lag: tráfego que trava e anda + brilho pulsando
+        noping: tracejado andando (sondando) · off: tracejado parado e um pacote que se perde no caminho
+        conflict: ligação piscando."""
+        col = sts.color(ls)
+        path = MapView._path(pts)
+        p.setBrush(Qt.NoBrush)
+        if ls == sts.LAG and particles:  # brilho vermelho no ritmo do batimento
+            g = QColor(col)
+            g.setAlphaF(0.28 * sts.heartbeat(t + seed))
+            p.setPen(QPen(g, width + 5, Qt.SolidLine, Qt.RoundCap))
+            p.drawPath(path)
+        pen = QPen(col, width, Qt.SolidLine, Qt.RoundCap)
+        if ls == sts.NOPING:
+            pen.setDashPattern([3, 3])
+            pen.setDashOffset(-(t * 9) % 6 if particles else 0)
+        elif ls == sts.OFF:
+            pen.setDashPattern([4, 4])
+        elif ls == sts.CONFLICT and particles and (t % 0.7) >= 0.42:
+            c2 = QColor(col)
+            c2.setAlphaF(0.3)
+            pen.setColor(c2)
+        p.setPen(pen)
+        p.drawPath(path)
+        if not particles:
+            return
+        p.setPen(Qt.NoPen)
+
+        def dot(ph, alpha, r=2.6):
+            c = QColor(col)
+            c.setAlphaF(max(0.0, min(1.0, alpha)))
+            p.setBrush(c)
+            p.drawEllipse(_along(pts, ph), r, r)
+
+        if ls == sts.OK:
+            for k in range(2):
+                ph = (t / 1.6 + k / 2 + seed) % 1.0
+                dot(ph, 0.95 * math.sin(math.pi * ph))
+        elif ls == sts.SLOW:
+            ph = (t / 3.2 + seed) % 1.0
+            for k in range(4):  # rastro
+                q = ph - k * 0.035
+                if q > 0:
+                    dot(q, (0.95 - k * 0.22) * math.sin(math.pi * ph), 2.9 - k * 0.45)
+        elif ls == sts.LAG:
+            u = (t / 4.2 + seed) % 1.0 * 5  # 5 saltos: anda rápido, fica parado
+            i, f = int(u), u - int(u)
+            mv = min(1.0, f / 0.35)
+            ph = (i + (1 - (1 - mv) ** 3)) / 5
+            dot(ph, 0.95 * math.sin(math.pi * max(0.02, min(0.98, ph))), 3.0)
+        elif ls == sts.OFF:  # pacote que sai do grupo e se perde no meio do caminho
+            ph = (t / 3.0 + seed) % 1.0
+            if ph < 0.6:
+                dot(ph, 0.8 * (1 - ph / 0.6), 2.6)
+            elif ph < 0.95:
+                k = (ph - 0.6) / 0.35
+                c = _along(pts, 0.6)
+                xc = QColor(col)
+                xc.setAlphaF(0.85 * (1 - k))
+                p.setPen(QPen(xc, 1.6, Qt.SolidLine, Qt.RoundCap))
+                e = 3 + 2 * k
+                p.drawLine(c + QPointF(-e, -e), c + QPointF(e, e))
+                p.drawLine(c + QPointF(-e, e), c + QPointF(e, -e))
+                p.setPen(Qt.NoPen)
+        elif ls == sts.CONFLICT:
+            for k in range(2):
+                ph = (t / 1.1 + k / 2 + seed) % 1.0
+                dot(ph, 0.9 * math.sin(math.pi * ph))
+
+    LEGEND = (sts.OK, sts.SLOW, sts.LAG, sts.NOPING, sts.OFF, sts.NEW, sts.CONFLICT)
+
+    def _legend_rect(self):
+        cols = 4 if self.width() >= 900 else 2
+        rows = math.ceil(len(self.LEGEND) / cols)
+        w = cols * 190 + 16
+        return QRectF(58, self.height() - (30 + rows * 19) - 14, w, 30 + rows * 19)
+
     def _legend(self, p, P):
-        items = [(tc("#a4d007"), "menos de 20 ms", False), (tc("#ffcf6b"), "20 a 100 ms", False),
-                 (tc("#ff6b6b"), "mais de 100 ms / conflito", False), (tc("#4f5a66"), "sem resposta", True),
-                 (tc("#66c0f4"), "aparelho novo", None)]
-        f = QFont("Noto Sans", 8)
-        w, h = 196, 30 + len(items) * 18
-        r = QRectF(58, self.height() - h - 14, w, h)
+        t = self._clock.elapsed() / 1000.0 if anim.enabled() else 0.35
+        r = self._legend_rect()
+        cols = int((r.width() - 16) // 190)
         bg = QColor(P["bg"])
-        bg.setAlphaF(0.9)
+        bg.setAlphaF(0.92)
         p.setPen(QPen(QColor(P["border"]), 1))
         p.setBrush(bg)
         p.drawRoundedRect(r, 8, 8)
@@ -571,22 +628,17 @@ class MapView(QWidget):
         f2.setWeight(QFont.DemiBold)
         p.setFont(f2)
         p.setPen(QColor(P["title"]))
-        p.drawText(QRectF(r.x() + 12, r.y() + 7, w, 14), Qt.AlignLeft, "Legenda")
-        p.setFont(f)
-        for i, (col, txt, dash) in enumerate(items):
-            y = r.y() + 32 + i * 18
-            if dash is None:
-                p.setPen(Qt.NoPen)
-                p.setBrush(QColor(col))
-                p.drawEllipse(QPointF(r.x() + 24, y), 4.5, 4.5)
-            else:
-                pen = QPen(QColor(col), 2.2)
-                if dash:
-                    pen.setStyle(Qt.DashLine)
-                p.setPen(pen)
-                p.drawLine(QPointF(r.x() + 12, y), QPointF(r.x() + 36, y))
+        p.drawText(QRectF(r.x() + 12, r.y() + 7, r.width(), 14), Qt.AlignLeft, "Legenda")
+        p.setFont(QFont("Noto Sans", 8))
+        for i, st in enumerate(self.LEGEND):
+            x = r.x() + 12 + (i % cols) * 190
+            y = r.y() + 33 + (i // cols) * 19
+            a, b = QPointF(x, y), QPointF(x + 26, y)
+            if st != sts.NEW:
+                self._draw_link(p, [a, b], st, t, 2.0, 0.1 * i, particles=anim.enabled())
+            sts.paint_dot(p, QPointF(x + 33, y), 3.6, st, t)
             p.setPen(QColor(P["text"]))
-            p.drawText(QRectF(r.x() + 46, y - 8, w - 50, 16), Qt.AlignLeft | Qt.AlignVCenter, txt)
+            p.drawText(QRectF(x + 43, y - 8, 146, 16), Qt.AlignLeft | Qt.AlignVCenter, sts.LEGEND[st])
 
     def _cloud(self, p, pt, col, st):
         P = theme.pal()
@@ -645,36 +697,57 @@ class MapView(QWidget):
                 p.setBrush(Qt.NoBrush)
                 e = 7 + ph * 12
                 p.drawRoundedRect(QRectF(-s / 2 - e, -s / 2 - e, s + 2 * e, s + 2 * e), 10 + ph * 6, 10 + ph * 6)
+        ls = sts.link_state(h)
         op = p.opacity()
+        t = now if animated else 0.35
+        if animated and ls == sts.LAG:  # ping alto: o aparelho "treme" no batimento
+            p.translate(1.8 * sts.heartbeat(t) * math.sin(t * 55), 0)
+        if ls == sts.SLOW:  # ping médio: halo laranja respirando
+            kk = 0.5 - 0.5 * math.cos(2 * math.pi * t / 2.4)
+            g = sts.color(ls)
+            g.setAlphaF(0.10 + 0.16 * kk)
+            p.setPen(Qt.NoPen)
+            p.setBrush(g)
+            e = 4 + 4 * kk
+            p.drawRoundedRect(QRectF(-s / 2 - e, -s / 2 - e, s + 2 * e, s + 2 * e), 10 + e, 10 + e)
+        elif ls == sts.LAG:  # ping alto: moldura vermelha batendo
+            g = sts.color(ls)
+            g.setAlphaF(0.25 + 0.6 * sts.heartbeat(t))
+            p.setPen(QPen(g, 2.2))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(-s / 2 - 5, -s / 2 - 5, s + 10, s + 10), 9, 9)
+        elif ls == sts.NOPING:  # não pinga: órbita tracejada girando
+            g = sts.color(ls)
+            pen = QPen(g, 1.8, Qt.SolidLine, Qt.RoundCap)
+            pen.setDashPattern([2.5, 3.5])
+            pen.setDashOffset(-(t * 6) % 6)
+            p.setPen(pen)
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QPointF(0, 0), s * 0.78, s * 0.78)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(P["panel"]))  # fundo sólido: as ligações não aparecem através do ícone
         p.drawRoundedRect(QRectF(-s / 2, -s / 2, s, s), s * .16, s * .16)
-        if st == "off":
-            p.setOpacity(op * 0.45)
+        if ls == sts.OFF:  # sem resposta: some e volta devagar, como um fantasma
+            kk = 0.5 - 0.5 * math.cos(2 * math.pi * t / 3.2)
+            p.setOpacity(op * (0.28 + 0.24 * kk))
         p.drawPixmap(QPointF(-s / 2, -s / 2), icons.kind_pixmap(h.kind, int(s)))
         p.setOpacity(op)
-        dc = {"on": tc("#a4d007"), "arp": tc("#ffcf6b"), "off": tc("#4f5a66"), "new": tc("#66c0f4"),
-              "conflict": tc("#ff6b6b")}[st]
-        if st in ("new", "conflict") and animated:  # bolinha "chamando atenção"
-            ph = (now / 1.2) % 1.0
-            c = QColor(dc)
-            c.setAlphaF(0.6 * (1 - ph))
-            p.setPen(Qt.NoPen)
-            p.setBrush(c)
-            p.drawEllipse(QPointF(s / 2 - 3, -s / 2 + 3), 5.5 + ph * 7, 5.5 + ph * 7)
-        p.setPen(QPen(QColor(P["panel"]), 2))
-        p.setBrush(QColor(dc))
-        p.drawEllipse(QPointF(s / 2 - 3, -s / 2 + 3), 5.5, 5.5)
+        corner = QPointF(s / 2 - 3, -s / 2 + 3)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(P["panel"]))
+        p.drawEllipse(corner, 7, 7)
+        sts.paint_dot(p, corner, 5.0, st, t)
         f = QFont("Noto Sans", 10 if big else 9)
         f.setWeight(QFont.DemiBold if big else QFont.Medium)
         p.setFont(f)
         fm = QFontMetrics(f)
         nm = h.display_name if not (h.is_self and not h.name) else "Este computador"
-        lat = "sem resposta" if st == "off" else (f"{h.latency:.0f} ms" if h.latency is not None and h.latency >= 1
-                                                   else "< 1 ms" if h.latency is not None else "responde")
+        lat = "sem resposta" if ls == sts.OFF else "não pinga" if ls == sts.NOPING else (
+            f"{h.latency:.0f} ms" if h.latency is not None and h.latency >= 1
+            else "< 1 ms" if h.latency is not None else "responde")
         right = self.kind == "tree" and not big
-        name = fm.elidedText(nm + ("  NOVO" if st == "new" else ""), Qt.ElideRight, 165 if right else 150)
-        p.setPen(QColor(P["title"] if st != "off" else P["muted"]))
+        name = fm.elidedText(nm + ("  NOVO" if h.is_new else ""), Qt.ElideRight, 165 if right else 150)
+        p.setPen(QColor(P["title"] if ls != sts.OFF else P["muted"]))
         if right:  # árvore: rótulo à direita do ícone
             p.drawText(QRectF(s / 2 + 10, -19, 175, 18), Qt.AlignLeft | Qt.AlignBottom, name)
             p.setFont(QFont("Noto Sans", 8))
@@ -692,7 +765,7 @@ class MapView(QWidget):
             p.setBrush(halo)
             p.drawRoundedRect(QRectF(-tw / 2, y0 + 1, tw, 32), 5, 5)
             p.restore()
-            p.setPen(QColor(P["title"] if st != "off" else P["muted"]))
+            p.setPen(QColor(P["title"] if ls != sts.OFF else P["muted"]))
             p.drawText(QRectF(-90, y0, 180, 18), Qt.AlignHCenter, name)
             p.setFont(QFont("Noto Sans", 8))
             p.setPen(QColor(P["muted"]))
@@ -827,7 +900,8 @@ class MapPage(QWidget):
             b = btn(txt, "chip")
             b.setCheckable(True)
             b.setChecked(self.view.kind == key)
-            b.clicked.connect(lambda _=False, k=key: self.view.set_kind(k))
+            b.setProperty("layout_key", key)
+            b.clicked.connect(lambda _=False, k=key: self.set_kind(k))
             self.kinds.addButton(b)
             tl.addWidget(b)
         tl.addWidget(vsep())
@@ -860,8 +934,8 @@ class MapPage(QWidget):
         sl.setContentsMargins(14, 5, 14, 6)
         self.status = label("", muted=True, wrap=False)
         sl.addWidget(self.status, 1)
-        sl.addWidget(label("arraste o fundo para mover · roda do mouse para zoom · arraste um aparelho para "
-                           "reposicionar · duplo clique abre · botão direito: ações e detalhes", muted=True, wrap=False))
+        sl.addWidget(label("arraste para mover · roda do mouse: zoom · duplo clique abre · botão direito: ações e detalhes",
+                           muted=True, wrap=False))
         lay.addWidget(st)
 
         self.search.textChanged.connect(self._search)
@@ -872,6 +946,17 @@ class MapPage(QWidget):
         self._t = QTimer(self)
         self._t.setInterval(1000)
         self._t.timeout.connect(self.refresh)
+
+    def set_kind(self, kind):
+        """Troca o desenho (círculo/árvore) e mantém os botões e o menu Exibir em sintonia."""
+        if kind != self.view.kind:
+            self.view.set_kind(kind)
+        for b in self.kinds.buttons():
+            b.setChecked(b.property("layout_key") == kind)
+        grp = getattr(self.win, "map_kind_actions", None)
+        if grp is not None:
+            for a, k in zip(grp.actions(), ("radial", "tree")):
+                a.setChecked(k == kind)
 
     def _search(self, t):
         self.view.query = t

@@ -2,14 +2,14 @@
 import copy
 import time
 
-from PySide6.QtCore import Qt, QObject, Signal, QTimer
+from PySide6.QtCore import QObject, Signal, QTimer
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QProgressBar, QComboBox,
                                QMenu, QLabel)
 
 from scopekit.ui import btn, label, vsep, message, repolish
-from scopekit.theme import css
 from .. import net, store, scanner
 from ..dialogs import OptionsDialog
+from .. import status as sts
 from ..widgets import HostTree, SidePanel, build_menu
 
 def make_filters(is_fav):
@@ -126,10 +126,7 @@ class ScanPage(QWidget):
         sl.setContentsMargins(14, 5, 14, 6)
         self.status = label("", muted=True, wrap=False)
         sl.addWidget(self.status, 1)
-        self.legend = label(css("<span style='color:#a4d007'>●</span> online &nbsp; <span style='color:#ffcf6b'>●</span> bloqueia ping"
-                            " &nbsp; <span style='color:#66c0f4'>●</span> novo &nbsp; <span style='color:#4f5a66'>●</span> sem resposta"),
-                            muted=True, wrap=False)
-        self.legend.setTextFormat(Qt.RichText)
+        self.legend = sts.Legend()  # cada estado com sua animação, igual à bolinha da lista
         sl.addWidget(self.legend)
         lay.addWidget(st)
 

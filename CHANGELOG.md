@@ -6,23 +6,35 @@
 - Nova aba **Mapa**: o roteador no centro, a internet acima e os aparelhos agrupados por tipo ou por fabricante.
 - A cor da ligação mostra a latência (verde, laranja, vermelho); aparelhos fora do ar ficam apagados com
   linha tracejada; aparelhos novos e conflitos de IP aparecem destacados.
-- Clique para ver os detalhes e ações no painel lateral, duplo clique para a ação principal, botão direito
-  para o menu do aparelho. Arraste o fundo para mover, use a roda do mouse para zoom e arraste os aparelhos
+- Duplo clique para a ação principal, botão direito para as ações e os detalhes do aparelho. Arraste o fundo para mover, use a roda do mouse para zoom e arraste os aparelhos
   para reposicioná-los (a posição fica salva). Busca para destacar aparelhos e exportação em PNG.
 - Dois desenhos: **Círculo** (ligações curvas, roteador no centro) e **Árvore** (internet → roteador →
   grupos → aparelhos, em colunas).
-- Mapa animado: "tráfego" correndo pelas ligações (mais lento quando a latência é alta), pulso de radar no
+- Mapa animado: "tráfego" correndo pelas ligações (cada estado com sua animação, veja abaixo), pulso de radar no
   roteador, aparelhos novos surgem do grupo, reorganização com transição suave, destaque ao passar o mouse.
 - Controles flutuantes de zoom e legenda das cores; a internet mostra o nome do provedor depois do teste de conexão.
 
 ### Layout no padrão do KDE
-- Abas com ícones na barra superior, indicador deslizante e menu ☰ (Preferências, atualizações, Sobre),
-  como no Dolphin e no Okular.
+- **Barra de menus no topo** (Arquivo, Exibir, Ferramentas, Configurações, Ajuda), como nos apps do KDE, com
+  atalhos: F5 varre, Ctrl+1…5 troca de página, Ctrl+E exporta, Ctrl+T testa a conexão, Ctrl+Q sai.
+  Ctrl+M oculta/mostra a barra de menus (oculta, os menus ficam no botão ☰ do cabeçalho).
+- **Barra lateral** como a das Configurações do Sistema: seções Rede, Vigilância e Sistema, destaque que
+  desliza até o item escolhido, contador de alertas no Monitor, Preferências e Sobre no rodapé.
+  Pode ficar **compacta** (só ícones, com transição animada) ou ser ocultada com F9.
+- Cabeçalho da página com título e descrição (troca com animação), estado e ações à direita.
+- A lista e o mapa usam a largura toda; as ações dos aparelhos ficam no menu do botão direito, que ganhou
+  **Detalhes do aparelho…** (serviços, compartilhamentos, tinta, etc.).
 - Botões usam os ícones do tema Breeze quando estão instalados no sistema.
-- Cabeçalho e barra de ferramentas formam uma faixa única, como nos apps do KDE.
-- Sem painel lateral nas abas Varredura e Mapa: a lista e o mapa usam a largura toda. As ações ficam no
-  menu do botão direito, que ganhou **Detalhes do aparelho…** (serviços, compartilhamentos, tinta, etc.).
-- **Sobre** agora abre dentro da janela (sem janela nova), com a seção de atualizações e os recursos.
+- **Sobre** abre dentro da janela (sem janela nova), com a seção de atualizações e os recursos.
+
+### Animação própria para cada estado do aparelho
+Na lista (bolinha de status), no mapa (ligação e ícone) e nas legendas, sempre com a mesma cor e movimento:
+- **Responde rápido** (< 20 ms): verde, tráfego fluindo rápido.
+- **Ping médio** (20 a 100 ms): laranja, halo "respirando" e um pacote lento com rastro.
+- **Ping alto** (> 100 ms): vermelho, batimento duplo com onda, o aparelho treme e o tráfego trava e anda.
+- **Não responde ao ping** (achado por ARP/porta): roxo, arco girando "sondando" e tracejado andando.
+- **Sem resposta**: cinza, anel sumindo e voltando, ícone fantasma e um pacote que se perde no caminho.
+- **Aparelho novo**: azul, ondas saindo da bolinha. **Conflito de IP**: vermelho piscando.
 
 ### Visual do KDE Plasma 6
 - Novo tema **Breeze** (claro e escuro), igual ao do Plasma 6: cantos arredondados, contornos de foco e

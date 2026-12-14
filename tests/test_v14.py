@@ -164,3 +164,31 @@ def test_map_layout():
     pts = list(pos.values())
     assert all(p.y() > 0 for p in pts)
     assert len({(round(p.x()), round(p.y())) for p in pts}) == len(pts)
+
+
+def test_status_states():
+    from netscope.model import Host
+    from netscope import status as s
+    mk = lambda **k: Host(ip="10.0.0.5", **k)  # noqa: E731
+    assert s.state(mk(alive=True, method="ICMP", latency=3)) == s.OK
+    assert s.state(mk(alive=True, method="ICMP", latency=45)) == s.SLOW
+    assert s.state(mk(alive=True, method="ICMP", latency=250)) == s.LAG
+    assert s.state(mk(alive=True, method="ARP")) == s.NOPING
+    assert s.state(mk(alive=True, method="TCP")) == s.NOPING
+    assert s.state(mk(alive=False)) == s.OFF
+    h = mk(alive=True, method="ICMP", latency=250)
+    h.is_new = True
+    assert s.state(h) == s.NEW and s.link_state(h) == s.LAG  # bolinha "novo", ligação continua "ping alto"
+    h.conflict = ["aa:bb:cc:dd:ee:ff", "11:22:33:44:55:66"]
+    assert s.state(h) == s.CONFLICT
+    # cada estado tem cor, texto e desenho próprios
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtCore import QPointF
+    assert len({s.color(x).name() for x in (s.OK, s.SLOW, s.LAG, s.NOPING, s.OFF, s.NEW)}) == 6
+    img = QImage(40, 40, QImage.Format_ARGB32)
+    for st in (s.OK, s.SLOW, s.LAG, s.NOPING, s.OFF, s.NEW, s.CONFLICT):
+        img.fill(0)
+        p = QPainter(img)
+        s.paint_dot(p, QPointF(20, 20), 5, st, t=0.1)
+        p.end()
+        assert s.TEXT[st] and img.pixel(20, 20) or st in (s.OFF, s.NOPING)

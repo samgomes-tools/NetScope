@@ -417,6 +417,14 @@ QToolTip {{ background: #3d4450; color: {TEXT}; border: 1px solid #4e5664; paddi
 #MapButton {{ background: {BORDER}; color: {ACCENT}; border: 1px solid #0e141b; border-radius: 18px;
               font-size: 15pt; font-weight: 700; }}
 #MapButton:hover {{ background: {ACCENT}; color: white; }}
+#Sidebar {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #1f2c3b, stop:0.4 {BG}); border-right: 1px solid #0e141b; }}
+#SideHead {{ background: {HEADER}; border-bottom: 1px solid #0e141b; }}
+#SideSep {{ background: {BORDER}; }}
+#PageTitle {{ color: {TITLE}; font-size: 12.5pt; font-weight: 700; letter-spacing: 1.5px; }}
+#PageSub {{ color: {MUTED}; font-size: 9pt; }}
+QMenuBar {{ background: {HEADER}; border-bottom: 1px solid #0e141b; padding: 2px 4px; }}
+QMenuBar::item {{ background: transparent; color: {TEXT}; padding: 4px 10px; }}
+QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {BORDER}; color: white; }}
 
 #DlgHead {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #2a475e, stop:1 {BG}); }}
 #DlgTitle {{ color: {TITLE}; font-size: 13pt; font-weight: 700; letter-spacing: 1.5px; }}
@@ -586,6 +594,15 @@ QToolTip {{ background: {TIP}; color: {TEXT}; border: 1px solid {BORDER}; border
 #MapButton {{ background: {BTN}; color: {TEXT}; border: 1px solid {BTN_BORDER}; border-radius: 18px;
               font-size: 14pt; font-weight: 500; }}
 #MapButton:hover {{ background: {ACC_HOVER}; border: 1px solid {ACC}; color: {ACC}; }}
+#Sidebar {{ background: {BG}; border-right: 1px solid {LINE}; }}
+#SideHead {{ background: {HEADER}; border-bottom: 1px solid {mix(HEADER, LINE, 0.45)}; }}
+#SideSep {{ background: {mix(BG, BORDER, 0.55)}; }}
+#PageTitle {{ color: {TITLE}; font-size: 12.5pt; font-weight: 600; }}
+#PageSub {{ color: {MUTED}; font-size: 9pt; }}
+QMenuBar {{ background: {HEADER}; border-bottom: 1px solid {mix(HEADER, LINE, 0.45)}; padding: 2px 4px; }}
+QMenuBar::item {{ background: transparent; color: {TEXT}; padding: 4px 10px; border-radius: 4px; }}
+QMenuBar::item:selected {{ background: {ACC_HOVER}; color: {TITLE}; }}
+QMenuBar::item:pressed {{ background: {mix(BTN, ACC, 0.40)}; color: {TITLE}; }}
 
 #DlgHead {{ background: {HEADER}; border-bottom: 1px solid {LINE}; }}
 #DlgTitle {{ color: {TITLE}; font-size: 13pt; font-weight: 600; }}
