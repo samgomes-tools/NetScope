@@ -414,6 +414,9 @@ QToolTip {{ background: #3d4450; color: {TEXT}; border: 1px solid #4e5664; paddi
 #Card {{ background: {PANEL}; border: 1px solid #0e141b; }}
 #BigNum {{ color: {TITLE}; font-size: 20pt; font-weight: 300; }}
 #NavIndicator {{ background: #1a9fff; }}
+#MapButton {{ background: {BORDER}; color: {ACCENT}; border: 1px solid #0e141b; border-radius: 18px;
+              font-size: 15pt; font-weight: 700; }}
+#MapButton:hover {{ background: {ACCENT}; color: white; }}
 
 #DlgHead {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #2a475e, stop:1 {BG}); }}
 #DlgTitle {{ color: {TITLE}; font-size: 13pt; font-weight: 700; letter-spacing: 1.5px; }}
@@ -565,7 +568,8 @@ QToolTip {{ background: {TIP}; color: {TEXT}; border: 1px solid {BORDER}; border
 
 #Header {{ background: {HEADER}; border-bottom: 1px solid {LINE}; }}
 #AppName {{ color: {TITLE}; font-size: 13pt; font-weight: 600; }}
-#Toolbar {{ background: {BG}; border-bottom: 1px solid {mix(BG, LINE, 0.6)}; }}
+#Header {{ border-bottom: 1px solid {mix(HEADER, LINE, 0.45)}; }}
+#Toolbar {{ background: {HEADER}; border-bottom: 1px solid {LINE}; }}
 #ToolSep {{ background: {BORDER}; max-width: 1px; min-width: 1px; }}
 #Side {{ background: {BG}; border-left: 1px solid {LINE}; }}
 #SideTitle {{ color: {TITLE}; font-size: 16pt; font-weight: 400; }}
@@ -579,6 +583,9 @@ QToolTip {{ background: {TIP}; color: {TEXT}; border: 1px solid {BORDER}; border
 #Card {{ background: {PANEL}; border: 1px solid {mix(PANEL, BORDER, 0.7)}; border-radius: 8px; }}
 #BigNum {{ color: {TITLE}; font-size: 19pt; font-weight: 300; }}
 #NavIndicator {{ background: {ACC}; border-radius: 1px; }}
+#MapButton {{ background: {BTN}; color: {TEXT}; border: 1px solid {BTN_BORDER}; border-radius: 18px;
+              font-size: 14pt; font-weight: 500; }}
+#MapButton:hover {{ background: {ACC_HOVER}; border: 1px solid {ACC}; color: {ACC}; }}
 
 #DlgHead {{ background: {HEADER}; border-bottom: 1px solid {LINE}; }}
 #DlgTitle {{ color: {TITLE}; font-size: 13pt; font-weight: 600; }}

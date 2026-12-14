@@ -58,6 +58,18 @@ def appimage_path():
     return p if p and os.path.isfile(p) else None
 
 
+def user_apps_dir():
+    """Pasta onde o AppImage novo fica quando não dá para trocar o atual (padrão do AppImageLauncher)."""
+    return os.path.expanduser("~/Applications")
+
+
+def install_target(app_name="NetScope"):
+    """Onde o AppImage atualizado vai ficar: no lugar do atual ou em ~/Applications."""
+    if can_self_update():
+        return appimage_path()
+    return os.path.join(user_apps_dir(), f"{app_name}-{_arch()}.AppImage")
+
+
 def can_self_update():
     """Dá para trocar o próprio AppImage? (precisa rodar como AppImage e ter permissão de escrita na pasta)."""
     p = appimage_path()
@@ -148,8 +160,8 @@ def download(info, progress=None, cancelled=None, timeout=30):
     if not info.get("asset_url"):
         raise UpdateError("Este lançamento não traz um AppImage para baixar.")
     expected = _expected_sha(info, timeout)
-    target = appimage_path()
-    folder = os.path.dirname(target) if target and can_self_update() else tempfile.gettempdir()
+    folder = os.path.dirname(install_target())
+    os.makedirs(folder, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".update-", suffix=".AppImage.part", dir=folder)
     h = hashlib.sha256()
     done = 0
@@ -191,13 +203,13 @@ def _rm(p):
         pass
 
 
-def install(downloaded):
-    """Troca o AppImage em uso pelo baixado, mantendo o mesmo nome e local (atalhos e integrações do
-    sistema continuam valendo). Retorna o caminho do AppImage atualizado."""
-    target = appimage_path()
-    if not target or not can_self_update():
-        return downloaded
-    mode = os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+def install(downloaded, app_name="NetScope"):
+    """Põe o AppImage baixado no lugar do atual (mesmo nome e local: atalhos e integrações continuam
+    valendo) ou, se não houver permissão / o app roda do código-fonte, em ~/Applications.
+    Retorna o caminho do AppImage atualizado."""
+    target = install_target(app_name)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    mode = (os.stat(target).st_mode if os.path.exists(target) else 0o755) | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
     os.chmod(downloaded, mode & 0o7777)
     os.replace(downloaded, target)  # atômico: o AppImage em execução continua funcionando até reiniciar
     return target

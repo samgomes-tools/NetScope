@@ -228,6 +228,7 @@ class ConnPage(QScrollArea):
         self.c_dnsu.set(main, sub, tc("#66c0f4") if r.get("dns_servers") else None)
 
     def show_result(self, r):
+        self.last_result = r or None  # usado pelo mapa (nome do provedor na nuvem da internet)
         clear_layout(self.vl)
         if not r:
             self.vl.addWidget(section("Diagnóstico"))

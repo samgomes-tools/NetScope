@@ -1,4 +1,5 @@
 """Atualizações automáticas (GitHub Releases) e janela de preferências (tema, animações, atualizações)."""
+import os
 import sys
 import threading
 import time
@@ -8,7 +9,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QLabel, QComboBox, QCheckBo
                                QApplication)
 
 from scopekit import theme, updater, anim
-from scopekit.ui import btn, label, section, message, ScopeDialog, tx
+from scopekit.ui import btn, label, section, ScopeDialog, tx
 from . import store, actions, VERSION, GITHUB_REPO
 
 CHECK_EVERY = 6 * 3600  # verificação automática no máximo a cada 6 horas
@@ -71,7 +72,7 @@ class Updater(QObject):
                 return
             self.info = info
             self.found.emit(info)
-            if auto and s.get("auto_install", True) and updater.can_self_update() and info.get("asset_url"):
+            if auto and s.get("auto_install", True) and info.get("asset_url"):
                 self.download(info)
         threading.Thread(target=run, daemon=True, name="update-check").start()
 
@@ -141,7 +142,7 @@ class UpdateBar(QWidget):
 
     def show_found(self, info):
         self.info = info
-        self.mode = "download" if updater.can_self_update() and info.get("asset_url") else "page"
+        self.mode = "download" if info.get("asset_url") else "page"
         self.text.setText(f"<b>NetScope {info['version']}</b> está disponível (você usa a {VERSION}).")
         self.action_b.setText(tx("Atualizar agora") if self.mode == "download" else tx("Baixar no GitHub"))
         self.action_b.show()
@@ -157,11 +158,17 @@ class UpdateBar(QWidget):
             self._open()
         self.prog.setMaximum(max(1, total))
         self.prog.setValue(min(done, total) if total else 0)
+        if total:
+            mb = 1024 * 1024
+            self.text.setText(f"Baixando o NetScope {self.info['version'] if self.info else ''}… "
+                              f"{done / mb:.1f} de {total / mb:.1f} MB ({100 * done // total}%)".replace(".", ","))
 
     def show_installed(self, info, path):
         self.info, self.path, self.mode = info, path, "restart"
         self.prog.hide()
-        self.text.setText(f"<b>NetScope {info['version']}</b> foi instalado. Reinicie para usar a versão nova.")
+        where = "" if path == updater.appimage_path() else f" em {path.replace(os.path.expanduser('~'), '~')}"
+        self.text.setText(f"<b>NetScope {info['version']}</b> foi baixado e instalado{where}. "
+                          "Reinicie para usar a versão nova.")
         self.action_b.setText(tx("Reiniciar agora"))
         self.action_b.show()
         self._open()
@@ -245,12 +252,10 @@ class PrefsDialog(ScopeDialog):
         self.body.addWidget(self.inst)
         self.auto.toggled.connect(self.inst.setEnabled)
         self.inst.setEnabled(self.auto.isChecked())
-        if not updater.appimage_path():
-            self.body.addWidget(label("Rodando a partir do código-fonte: o NetScope avisa das versões novas, "
-                                      "mas a instalação automática só funciona no AppImage.", muted=True))
-        elif not updater.can_self_update():
-            self.body.addWidget(label("Sem permissão para gravar na pasta do AppImage: a versão nova será "
-                                      "baixada pelo navegador.", muted=True))
+        if not updater.can_self_update():
+            self.body.addWidget(label("A versão nova é baixada pelo próprio NetScope e instalada em "
+                                      f"{updater.install_target().replace(os.path.expanduser('~'), '~')}.",
+                                      muted=True))
         row = QHBoxLayout()
         last = s.get("update_last_check")
         self.state = label(f"Versão {VERSION} · última verificação: " +
@@ -312,33 +317,3 @@ def open_prefs(win):
         if ask(win, "Aplicar aparência", "O novo visual é aplicado ao reiniciar o NetScope.", "Reiniciar agora",
                "blue", "info"):
             QTimer.singleShot(0, restart_app)
-
-
-def about_check(parent, win):
-    """Botão 'Procurar atualizações' da janela Sobre."""
-    u = win.updater
-
-    def found(info):
-        disconnect()
-        message(parent, "Atualização disponível", f"O NetScope {info['version']} está disponível.", "info",
-                "Use a barra no topo da janela para atualizar.")
-
-    def ok():
-        disconnect()
-        message(parent, "Atualizações", f"Você já usa a versão mais recente ({VERSION}).", "ok")
-
-    def fail(err):
-        disconnect()
-        message(parent, "Atualizações", "Não foi possível procurar atualizações.", "error", err)
-
-    def disconnect():
-        for sig, slot in ((u.found, found), (u.uptodate, ok), (u.failed, fail)):
-            try:
-                sig.disconnect(slot)
-            except (RuntimeError, TypeError):
-                pass
-    u.found.connect(found)
-    u.uptodate.connect(ok)
-    u.failed.connect(fail)
-    u.check(auto=False)
-

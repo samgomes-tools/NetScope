@@ -1,5 +1,6 @@
 """Aba MONITOR: vigia a rede continuamente e lista os eventos (quedas, aparelhos novos, conflitos, DHCP, internet)."""
 import os
+import re
 import threading
 import time
 
@@ -11,7 +12,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTreeWidget, Q
 from scopekit.ui import btn, label, section, vsep, repolish, ask, message, ScopeDialog, clear_layout, tx
 from .. import monitor as M, net, store, oui, icons, notifier
 from ..advanced import HELPER
-from scopekit import theme
+from scopekit import anim, theme
 from scopekit.theme import c as tc, css
 
 LEVEL = {"error": (tc("#ff6b6b"), "conflict"), "warn": (tc("#ffcf6b"), "arp"), "ok": (tc("#a4d007"), "on"), "info": (tc("#66c0f4"), "new")}
@@ -43,6 +44,8 @@ class Card(QWidget):
         v.addWidget(self.sub)
 
     def set(self, value, sub="", color=None):
+        if re.sub(r"[\d.,]", "", value) != re.sub(r"[\d.,]", "", self.value.text()) and self.isVisible():
+            anim.fade_in(self.value, anim.LONG)  # estado novo entra suavemente (só números mudando: sem piscar)
         self.value.setText(value)
         self.value.setStyleSheet(f"color:{color};" if color else "")
         self.sub.setText(sub)

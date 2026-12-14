@@ -21,7 +21,7 @@ from .pages.map import MapPage
 from .pages.conn import ConnPage
 from .monitor import Monitor
 from .advanced import HELPER
-from .pages.about import AboutDialog
+from .pages.about import AboutPage
 from .update_ui import Updater, UpdateBar, open_prefs, should_auto_check
 
 
@@ -224,10 +224,12 @@ class MainWindow(QMainWindow):
         self.monitor.event.connect(lambda ev: self.update_badge())
         self.conn_page = ConnPage(self)
         self.diag_page = DiagPage(self)
+        self.about_page = AboutPage(self)
         self.pages = {"scan": self.scan_page, "map": self.map_page, "mon": self.monitor_page, "conn": self.conn_page,
-                      "diag": self.diag_page}
+                      "diag": self.diag_page, "about": self.about_page}
         for k, *_ in self.PAGES:
             self.stack.addWidget(self.pages[k])
+        self.stack.addWidget(self.about_page)
 
         self._toast = QLabel(self)
         self._toast.setObjectName("Toast")
@@ -253,22 +255,28 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(3000, self.monitor.start)
         if should_auto_check():
             QTimer.singleShot(4000, lambda: self.updater.check(auto=True))
+        # com o app aberto por muito tempo (monitor ligado), volta a procurar de hora em hora se já passou o prazo
+        self._upd_timer = QTimer(self)
+        self._upd_timer.setInterval(3600 * 1000)
+        self._upd_timer.timeout.connect(lambda: should_auto_check() and not self.updater.busy
+                                        and self.updater.check(auto=True))
+        self._upd_timer.start()
 
     # ------------------------------------------------------------------
     def is_fav(self, h):
         return self.favorites.is_fav(h) if self.favorites else False
 
     def show_about(self):
-        AboutDialog(self).exec()
+        self.go("about")
 
     def _show_menu(self):
         """Menu ☰ do Plasma: preferências, atualizações e sobre."""
         from PySide6.QtWidgets import QMenu
-        from .update_ui import about_check
         P = theme.pal()
         m = QMenu(self)
         m.addAction(QIcon(icons.nav_pixmap("prefs", P["text"])), "Preferências…", lambda: open_prefs(self))
-        a = m.addAction("Procurar atualizações", lambda: about_check(self, self))
+        a = m.addAction("Procurar atualizações", lambda: (self.go("about"), self.about_page._upd_action()
+                                                           if self.about_page.mode == "check" else None))
         a.setIcon(QIcon.fromTheme("update-none", QIcon(icons.nav_pixmap("scan", P["text"]))))
         m.addSeparator()
         m.addAction(QIcon(icons.nav_pixmap("about", P["text"])), "Sobre o NetScope", self.show_about)
@@ -305,7 +313,12 @@ class MainWindow(QMainWindow):
         for k, b in self.nav.items():
             b.setProperty("active", "true" if k == key else "false")
             repolish(b)
-        self.nav_ind.move_to(self.nav[key], animate=self.isVisible())
+        if key in self.nav:
+            self.nav_ind.move_to(self.nav[key], animate=self.isVisible())
+        else:  # página fora das abas (Sobre): a barrinha some e para de seguir a aba anterior
+            self.nav_ind.target = None
+            self.nav_ind._a.stop()
+            anim.fade_out(self.nav_ind, anim.SHORT)
         self.refresh_b.setVisible(key in ("scan", "map", "diag", "mon"))
 
     def refresh_current(self):

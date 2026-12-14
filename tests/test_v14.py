@@ -146,7 +146,7 @@ def test_map_layout():
     kinds = ["windows", "phone", "phone", "tv", "printer", "iot", "nas", "device", "linux"] * 4
     for i, k in enumerate(kinds):
         hosts.append(Host(ip=f"192.168.0.{10 + i}", alive=True, kind=k, vendor="Acme"))
-    gw, pos, groups = m.layout(hosts, "type")
+    gw, pos, groups, _ = m.layout(hosts, "type")
     assert gw is hosts[0]
     assert len(pos) == len(kinds) and "192.168.0.1" not in pos
     assert sum(len(g[3]) for g in groups) == len(kinds)
@@ -156,5 +156,11 @@ def test_map_layout():
         for j in range(i + 1, len(pts)):
             d = ((pts[i].x() - pts[j].x()) ** 2 + (pts[i].y() - pts[j].y()) ** 2) ** 0.5
             assert d > m.NODE * 1.5, (i, j, d)
-    gw, pos, groups = m.layout(hosts, "vendor")
+    gw, pos, groups, _ = m.layout(hosts, "vendor")
     assert [g[1] for g in groups] == ["Acme"]
+    # árvore: todos os aparelhos abaixo do roteador, sem encavalar
+    gw, pos, groups, inet = m.layout(hosts, "type", "tree")
+    assert len(pos) == len(kinds) and inet.y() < 0
+    pts = list(pos.values())
+    assert all(p.y() > 0 for p in pts)
+    assert len({(round(p.x()), round(p.y())) for p in pts}) == len(pts)

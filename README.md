@@ -22,14 +22,15 @@ chmod +x NetScope-*-x86_64.AppImage
 ./NetScope-*-x86_64.AppImage
 ```
 
-O NetScope se **atualiza sozinho**: ao abrir, procura versões novas aqui no GitHub, baixa, confere a soma
-SHA-256 e troca o AppImage. A versão nova vale ao reiniciar. Dá para desligar em ⚙ Preferências.
+O NetScope se **atualiza sozinho**: procura versões novas aqui no GitHub, o próprio app baixa, confere a soma
+SHA-256 e troca o AppImage (ou instala em `~/Applications` se não puder trocar). A versão nova vale ao
+reiniciar. Dá para acompanhar e desligar em ☰ → Sobre o NetScope.
 
 ## Mapa da rede
 
-A aba **Mapa** desenha a rede com o roteador no centro e os aparelhos agrupados por tipo ou fabricante. A cor
-de cada ligação mostra a latência, aparelhos fora do ar ficam tracejados e dá para arrastar, aproximar,
-buscar e exportar o mapa em PNG.
+A aba **Mapa** desenha a rede em **círculo** (roteador no centro) ou em **árvore**, com os aparelhos
+agrupados por tipo ou fabricante. A cor de cada ligação mostra a latência, o "tráfego" anima as ligações,
+aparelhos fora do ar ficam tracejados e dá para arrastar, aproximar, buscar e exportar o mapa em PNG.
 
 ## Visual do KDE Plasma 6
 

@@ -9,11 +9,18 @@
 - Clique para ver os detalhes e ações no painel lateral, duplo clique para a ação principal, botão direito
   para o menu do aparelho. Arraste o fundo para mover, use a roda do mouse para zoom e arraste os aparelhos
   para reposicioná-los (a posição fica salva). Busca para destacar aparelhos e exportação em PNG.
+- Dois desenhos: **Círculo** (ligações curvas, roteador no centro) e **Árvore** (internet → roteador →
+  grupos → aparelhos, em colunas).
+- Mapa animado: "tráfego" correndo pelas ligações (mais lento quando a latência é alta), pulso de radar no
+  roteador, aparelhos novos surgem do grupo, reorganização com transição suave, destaque ao passar o mouse.
+- Controles flutuantes de zoom e legenda das cores; a internet mostra o nome do provedor depois do teste de conexão.
 
 ### Layout no padrão do KDE
 - Abas com ícones na barra superior, indicador deslizante e menu ☰ (Preferências, atualizações, Sobre),
   como no Dolphin e no Okular.
 - Botões usam os ícones do tema Breeze quando estão instalados no sistema.
+- Cabeçalho e barra de ferramentas formam uma faixa única, como nos apps do KDE.
+- **Sobre** agora abre dentro da janela (sem janela nova), com a seção de atualizações e os recursos.
 
 ### Visual do KDE Plasma 6
 - Novo tema **Breeze** (claro e escuro), igual ao do Plasma 6: cantos arredondados, contornos de foco e
@@ -27,13 +34,17 @@
 - Indicador da aba ativa que desliza até a aba escolhida.
 - Diálogos, avisos (toasts), painel de detalhes e barras de aviso surgem com animação.
 - Menus, listas e dicas esmaecem ao abrir.
+- Cartões do Monitor trocam de estado com transição; a tela Sobre entra em cascata.
 - A duração segue a **velocidade das animações** do Plasma; em "Instantânea" (ou desligando em
   Preferências) as animações param.
 
 ### Atualização automática
 - O NetScope procura versões novas nos lançamentos do GitHub ao abrir (no máximo a cada 6 horas).
-- No AppImage, baixa a versão nova, confere a soma SHA-256 e troca o arquivo sozinho; basta reiniciar.
-- Botão "Procurar atualizações" na janela Sobre e opções em ⚙ Preferências.
+- O próprio app **baixa e instala** a versão nova (com barra de progresso), confere a soma SHA-256 e troca o
+  AppImage; basta reiniciar. Se o AppImage não puder ser substituído (ou rodando pelo código-fonte), a versão
+  nova é instalada em `~/Applications`.
+- Enquanto o app fica aberto, procura de novo a cada 6 horas.
+- Botão "Procurar atualizações" na tela Sobre e opções em ⚙ Preferências.
 - O atualizador usa o último lançamento publicado no GitHub que tenha um AppImage anexado.
 
 ## 1.3.1
