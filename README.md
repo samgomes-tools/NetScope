@@ -1,6 +1,6 @@
 # NetScope
 
-Scanner e monitor de rede para Linux — **Desenvolvido por Samuel Gomes**.
+Scanner e monitor de rede para Linux.
 
 Descubra todos os aparelhos da sua rede, veja o que cada um oferece (web, SSH, RDP, compartilhamentos,
 impressoras, câmeras…), vigie quedas e descubra se o problema é na sua rede ou no provedor.
