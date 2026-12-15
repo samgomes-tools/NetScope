@@ -249,13 +249,6 @@ class SettingsPage(QScrollArea):
     def showEvent(self, e):
         super().showEvent(e)
         self.sync()
-        QTimer.singleShot(0, self._enter)
-
-    def _enter(self):
-        if not anim.enabled():
-            return
-        for i, w in enumerate(self.cards):
-            QTimer.singleShot(int(i * anim.duration(45)), lambda w=w: anim.fade_in(w, anim.LONG, offset=12))
 
     def _set(self, k, v):
         if self._busy:

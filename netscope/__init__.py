@@ -1,6 +1,6 @@
 import os
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 APP_NAME = "NetScope"
 GITHUB_REPO = "samgomes-tools/NetScope"
 

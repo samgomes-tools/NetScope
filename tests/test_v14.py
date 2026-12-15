@@ -189,6 +189,22 @@ def test_status_states():
     for st in (s.OK, s.SLOW, s.LAG, s.NOPING, s.OFF, s.NEW, s.CONFLICT):
         img.fill(0)
         p = QPainter(img)
-        s.paint_dot(p, QPointF(20, 20), 5, st, t=0.1)
+        s.paint_dot(p, QPointF(20, 20), 5, st)
         p.end()
-        assert s.TEXT[st] and img.pixel(20, 20) or st in (s.OFF, s.NOPING)
+        assert s.TEXT[st] and any(img.pixel(x, y) for x in range(10, 31) for y in range(10, 31))
+
+
+def test_status_shapes_distinct():
+    """Cada estado tem forma própria (sem animação): os desenhos não podem ser iguais."""
+    from netscope import status as s
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtCore import QPointF
+    shapes = set()
+    for st in (s.OK, s.SLOW, s.LAG, s.NOPING, s.OFF, s.NEW, s.CONFLICT):
+        img = QImage(30, 30, QImage.Format_ARGB32)
+        img.fill(0)
+        p = QPainter(img)
+        s.paint_dot(p, QPointF(15, 15), 6, st)
+        p.end()
+        shapes.add(tuple(img.pixel(x, y) >> 24 > 100 for x in range(30) for y in range(30)))
+    assert len(shapes) == 7

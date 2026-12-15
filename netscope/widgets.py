@@ -6,7 +6,6 @@ from PySide6.QtGui import QPainter, QFont, QFontMetrics, QColor, QPen, QIcon
 from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QStyleOptionViewItem, QApplication, QTreeWidget, QTreeWidgetItem, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                                QScrollArea, QGridLayout, QHeaderView, QAbstractItemView, QLayout, QMenu, QFrame)
 
-from scopekit import anim
 from . import status as sts
 from scopekit.ui import btn, label, section, clear_layout, tx
 from . import icons
@@ -180,10 +179,6 @@ class HostTree(QTreeWidget):
         self.hosts = {}
         self._sig = {}
         self._states = {}
-        # anima só a coluna de status, e só se houver algum aparelho com estado animado
-        self._anim_t = QTimer(self)
-        self._anim_t.setInterval(40)
-        self._anim_t.timeout.connect(self._tick_status)
         self.filter_fn = None
         self.search = ""
         self.itemSelectionChanged.connect(self._sel)
@@ -295,23 +290,6 @@ class HostTree(QTreeWidget):
         self.hosts.clear()
         self._sig.clear()
         self._states.clear()
-
-    def _tick_status(self):
-        if self.isColumnHidden(C_STATUS) or not any(v in sts.ANIMATED for v in self._states.values()) \
-                or sts.skip_frame(self):
-            return
-        hv = self.header()
-        x = hv.sectionViewportPosition(C_STATUS)
-        self.viewport().update(x - 2, 0, hv.sectionSize(C_STATUS) + 4, self.viewport().height())
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        if anim.enabled():
-            self._anim_t.start()
-
-    def hideEvent(self, e):
-        super().hideEvent(e)
-        self._anim_t.stop()
 
     def current_host(self):
         it = self.currentItem()
@@ -508,10 +486,7 @@ class SidePanel(QScrollArea):
         self.set_host(None)
 
     def set_host(self, h):
-        changed = (self.host is None) != (h is None) or (h is not None and self.host is not None and h.ip != self.host.ip)
         self.host = h
-        if changed:
-            anim.fade_in(self.widget(), anim.SHORT)
         clear_layout(self.lay)
         if h is None:
             self.lay.addStretch(1)

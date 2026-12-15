@@ -5,9 +5,8 @@ no Plasma, deslizar até "Instantânea" desliga as animações aqui também. O a
 preferências. As curvas são as do Kirigami (OutCubic / InOutQuad) e as durações, as do Breeze
 (curta 150 ms, longa 250 ms).
 """
-from PySide6.QtCore import (Qt, QEasingCurve, QPropertyAnimation, QVariantAnimation, QPoint, QRect, QTimer,
+from PySide6.QtCore import (Qt, QEasingCurve, QPropertyAnimation, QPoint, QRect, QTimer,
                             QAbstractAnimation, QEvent)
-from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QWidget, QStackedWidget, QGraphicsOpacityEffect
 
 from . import theme
@@ -140,84 +139,11 @@ def slide_close(widget, ms=SHORT):
 
 
 # ------------------------------------------------------------------ troca de páginas
-class _Transition(QWidget):
-    """Camada temporária que desenha a página antiga saindo e a nova entrando (desliza + esmaece)."""
-
-    def __init__(self, parent, old_pix, new_pix, direction):
-        super().__init__(parent)
-        self.old, self.new, self.dir = old_pix, new_pix, direction
-        self.t = 0.0
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setGeometry(parent.rect())
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        w = self.width()
-        dist = min(60, w * 0.06)
-        t = self.t
-        # página antiga: sai para o lado e some rápido
-        p.setOpacity(max(0.0, 1.0 - t * 1.6))
-        p.drawPixmap(QPoint(int(-self.dir * dist * t), 0), self.old)
-        # página nova: entra do lado oposto
-        p.setOpacity(min(1.0, t * 1.25))
-        p.drawPixmap(QPoint(int(self.dir * dist * (1.0 - t)), 0), self.new)
-        p.end()
-
-
 class AnimatedStack(QStackedWidget):
-    """QStackedWidget com a transição deslizante do Plasma (Configurações do Sistema, Discover...)."""
+    """Pilha de páginas com troca imediata.
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._tr = None
-        self._anim = None
-
-    def setCurrentWidget(self, w):
-        old = self.currentWidget()
-        if old is None or old is w or not self.isVisible() or duration(LONG) <= 0:
-            return super().setCurrentWidget(w)
-        direction = 1 if self.indexOf(w) > self.indexOf(old) else -1
-        self._finish()
-        old_pix = old.grab()
-        super().setCurrentWidget(w)
-        w.resize(self.size())
-        new_pix = w.grab()
-        tr = _Transition(self, old_pix, new_pix, direction)
-        tr.show()
-        tr.raise_()
-        a = QVariantAnimation(self)
-        a.setDuration(duration(LONG))
-        a.setStartValue(0.0)
-        a.setEndValue(1.0)
-        a.setEasingCurve(QEasingCurve.OutCubic)
-
-        def step(v):
-            tr.t = float(v)
-            tr.update()
-        a.valueChanged.connect(step)
-        a.finished.connect(self._finish)
-        self._tr, self._anim = tr, a
-        a.start()
-
-    def setCurrentIndex(self, i):
-        w = self.widget(i)
-        if w is not None:
-            self.setCurrentWidget(w)
-
-    def _finish(self):
-        if self._anim is not None:
-            self._anim.stop()
-            self._anim.deleteLater()
-            self._anim = None
-        if self._tr is not None:
-            self._tr.hide()
-            self._tr.deleteLater()
-            self._tr = None
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        if self._tr is not None:
-            self._finish()
+    A versão anterior deslizava as páginas a partir de duas "fotos" da página inteira (grab), o que custava caro
+    a cada clique com listas grandes e o mapa. Ficou só a troca direta, que é a mais leve."""
 
 
 # ------------------------------------------------------------------ indicador de aba

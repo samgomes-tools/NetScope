@@ -1,9 +1,9 @@
 """Página SOBRE (dentro da janela principal, no rodapé da barra lateral) com a seção de atualizações."""
 import time
 
-from PySide6.QtCore import Qt, QTimer, QEasingCurve, QPropertyAnimation, QAbstractAnimation
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QGridLayout,
-                               QProgressBar, QGraphicsOpacityEffect)
+                               QProgressBar)
 
 from scopekit import theme, anim
 from scopekit.ui import label, section, btn, tx
@@ -157,28 +157,6 @@ class AboutPage(QScrollArea):
         self._idle()
 
     # ---------------------------------------------------------------- animação de entrada
-    def showEvent(self, e):
-        super().showEvent(e)
-        QTimer.singleShot(0, self._enter)
-
-    def _enter(self):
-        if not anim.enabled():
-            return
-        # cartões entram em cascata, subindo de leve (como as páginas do Kirigami)
-        for i, w in enumerate(self.cards):
-            QTimer.singleShot(int(i * anim.duration(60)), lambda w=w: anim.fade_in(w, anim.LONG, offset=14))
-        # logo "pulsa" ao aparecer
-        eff = QGraphicsOpacityEffect(self.logo)
-        self.logo.setGraphicsEffect(eff)
-        a = QPropertyAnimation(eff, b"opacity", self.logo)
-        a.setDuration(anim.duration(anim.VERYLONG * 2))
-        a.setKeyValueAt(0, 0.0)
-        a.setKeyValueAt(0.6, 1.0)
-        a.setKeyValueAt(1, 1.0)
-        a.setEasingCurve(QEasingCurve.OutCubic)
-        a.finished.connect(lambda: self.logo.setGraphicsEffect(None))
-        a.start(QAbstractAnimation.DeleteWhenStopped)
-
     # ---------------------------------------------------------------- atualizações
     def _dot(self, color):
         self.upd_icon.setStyleSheet(f"background: {color}; border-radius: 6px;")

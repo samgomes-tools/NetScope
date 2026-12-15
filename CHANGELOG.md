@@ -1,5 +1,24 @@
 # Novidades do NetScope
 
+## 1.4.2
+
+### Bem mais leve (o PC não engasga mais)
+- Com o app parado, o uso de CPU caiu de ~17% para menos de 1% na lista e de ~29% para menos de 1% no mapa
+  (medido com 60 aparelhos).
+- Animações simplificadas: os símbolos de status ficaram parados (cada estado continua com forma e cor
+  próprias), e no mapa só piscam as molduras de alerta (ping alto e conflito de IP), duas vezes por segundo.
+  Sem alerta na tela, o mapa não redesenha nada.
+- A lista e a legenda não redesenham mais 25 vezes por segundo; só quando algo muda.
+- Troca de páginas imediata (antes tirava duas "fotos" da página inteira a cada clique); sem entradas em
+  cascata nas Configurações e no Sobre, sem esmaecer títulos, diálogos e painéis; barra lateral compacta e
+  destaque do mouse sem animação.
+- Mapa: desenho de cada quadro cerca de 4 vezes mais rápido; a legenda fica guardada junto com a imagem.
+
+### Abre em modo janela
+- O NetScope não abre mais ocupando a tela toda: abre como janela, centralizado, com tamanho que cabe na
+  tela (cerca de 80% da área livre, até 1280×800) e lembra a posição e o tamanho da última vez, se couberem.
+  Tamanho mínimo menor (900×560), para telas de notebook.
+
 ## 1.4.1
 
 ### Ícone na bandeja do sistema (novo)

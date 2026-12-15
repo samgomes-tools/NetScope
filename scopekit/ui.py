@@ -1,9 +1,9 @@
 """Componentes visuais comuns: botões, rótulos, diálogo base e mensagens."""
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget,
                                QFrame, QLayout)
 
-from . import theme, anim
+from . import theme
 
 
 def tx(text):
@@ -107,7 +107,6 @@ class ScopeDialog(QDialog):
         root.addWidget(head)
         inner = QWidget()
         self._inner = inner
-        self._animated = False
         self.body = QVBoxLayout(inner)
         self.body.setContentsMargins(22, 18, 22, 10)
         self.body.setSpacing(10)
@@ -121,12 +120,6 @@ class ScopeDialog(QDialog):
         root.addWidget(foot)
         self.ok = None
 
-    def showEvent(self, e):
-        super().showEvent(e)
-        if not self._animated:
-            # o conteúdo surge subindo de leve, como as janelas e diálogos do Plasma
-            self._animated = True
-            QTimer.singleShot(0, lambda: anim.fade_in(self._inner, anim.LONG, offset=10))
 
     def add_buttons(self, ok_text="OK", kind="green", cancel_text="CANCELAR"):
         if cancel_text:

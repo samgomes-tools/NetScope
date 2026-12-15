@@ -181,8 +181,8 @@ class MainWindow(QMainWindow):
         self.minimized_start = minimized
         self.setWindowTitle("NetScope")
         self.setWindowIcon(icons.app_icon())
-        self.resize(1440, 880)
-        self.setMinimumSize(1120, 640)
+        self.resize(1200, 760)
+        self.setMinimumSize(900, 560)
         self.log_lines = []
         s = store.settings()
         self.opts = {**scanner.DEFAULTS, **s.get("opts", {})}
@@ -294,12 +294,7 @@ class MainWindow(QMainWindow):
         self._toast_t.setSingleShot(True)
         self._toast_t.timeout.connect(lambda: anim.fade_out(self._toast, anim.LONG))
 
-        geo = s.get("geometry")
-        if geo:
-            try:
-                self.restoreGeometry(bytes.fromhex(geo))
-            except ValueError:
-                pass
+        self._place_window(s.get("geometry"))
         self.go("scan")
         self.refresh_pill()
         if s.get("autostart", False):  # por padrão a varredura só começa quando o usuário clicar
@@ -319,6 +314,30 @@ class MainWindow(QMainWindow):
         self._upd_timer.start()
 
     # ------------------------------------------------------------------
+    def _place_window(self, geo):
+        """Abre em modo janela (nunca maximizado nem em tela cheia), num tamanho que cabe na tela:
+        a posição/tamanho da última vez, se couber; senão ~80% da área livre, centralizada."""
+        scr = self.screen() or QApplication.primaryScreen()
+        avail = scr.availableGeometry()
+        self.setMinimumSize(min(900, avail.width() - 40), min(560, avail.height() - 40))
+        ok = False
+        if geo:
+            try:
+                ok = self.restoreGeometry(bytes.fromhex(geo))
+            except ValueError:
+                ok = False
+        self.setWindowState(Qt.WindowNoState)
+        r = self.geometry()
+        fits = ok and r.width() <= avail.width() * 0.92 and r.height() <= avail.height() * 0.92 \
+            and avail.contains(r.center())
+        if not fits:
+            w = min(1280, int(avail.width() * 0.8))
+            h = min(800, int(avail.height() * 0.82))
+            self.resize(max(w, self.minimumWidth()), max(h, self.minimumHeight()))
+            fr = self.frameGeometry()
+            fr.moveCenter(avail.center())
+            self.move(fr.topLeft())
+
     def is_fav(self, h):
         return self.favorites.is_fav(h) if self.favorites else False
 
@@ -377,7 +396,6 @@ class MainWindow(QMainWindow):
             return
         if on:
             self.sidebar.show()
-            anim.fade_in(self.sidebar, anim.SHORT)
         else:
             self.sidebar.hide()
         self.side_b.setVisible(not on)
@@ -461,15 +479,12 @@ class MainWindow(QMainWindow):
     def go(self, key):
         if key == "mon" or self.stack.currentWidget() is getattr(self, "monitor_page", None):
             self._mark_seen()
-        changed = self.stack.currentWidget() is not self.pages[key]
         self.stack.setCurrentWidget(self.pages[key])
         QTimer.singleShot(0, self.update_badge)
         self.sidebar.set_current(key)
         t, sub = self.TITLES[key]
         self.page_title.setText(t if theme.is_breeze() else t.upper())
         self.page_sub.setText(sub)
-        if changed and self.isVisible():
-            anim.fade_in(self._title_box, anim.LONG)  # o título da página troca junto com a página
         self.refresh_b.setVisible(key in ("scan", "map", "diag", "mon"))
 
     def refresh_current(self):
@@ -554,7 +569,8 @@ class MainWindow(QMainWindow):
     def save_settings(self):
         s = store.settings()
         s["opts"] = self.opts
-        s["geometry"] = bytes(self.saveGeometry()).hex()
+        if not (self.isMaximized() or self.isFullScreen()):  # guarda só o tamanho em modo janela
+            s["geometry"] = bytes(self.saveGeometry()).hex()
         store.save_settings(s)
 
     def closeEvent(self, e):

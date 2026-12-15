@@ -86,24 +86,13 @@ class SideItem(QAbstractButton):
         self.badge = ""
         self.current = False
         self._hover = 0.0
-        self._ha = QVariantAnimation(self)
-        self._ha.setEasingCurve(QEasingCurve.OutCubic)
-        self._ha.valueChanged.connect(lambda v: (setattr(self, "_hover", float(v)), self.update()))
 
     def sizeHint(self):
         return QSize(EXPANDED - 16, ITEM_H)
 
     def _animate_hover(self, end):
-        d = anim.duration(anim.SHORT)
-        self._ha.stop()
-        if d <= 0:
-            self._hover = end
-            self.update()
-            return
-        self._ha.setDuration(d)
-        self._ha.setStartValue(self._hover)
-        self._ha.setEndValue(end)
-        self._ha.start()
+        self._hover = end  # destaque do mouse imediato (sem animação: mais leve)
+        self.update()
 
     def enterEvent(self, e):
         self._animate_hover(1.0)
@@ -310,7 +299,7 @@ class Sidebar(QWidget):
             return
         self.compact = on
         self._update_compact_tips()
-        d = anim.duration(anim.LONG + 50) if animate and self.isVisible() else 0
+        d = 0  # troca de largura imediata: animar a largura relayouta a janela inteira a cada quadro
         end = 0.0 if on else 1.0
         self._wa.stop()
         if d <= 0:

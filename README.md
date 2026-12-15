@@ -30,8 +30,9 @@ reiniciar. Dá para acompanhar em Sobre o NetScope e desligar em Configurações
 
 A aba **Mapa** desenha a rede em **círculo** (roteador no centro) ou em **árvore**, com os aparelhos
 agrupados por tipo ou fabricante. A cor de cada ligação mostra a latência, o "tráfego" anima as ligações,
-cada estado tem forma e animação próprias (ping médio respira, ping alto treme, quem não pinga ganha uma
-órbita girando, quem não responde vira fantasma, aparelho novo brilha e conflito de IP se divide) e dá para arrastar, aproximar, buscar e exportar o mapa em PNG.
+cada estado tem forma própria (ping médio ganha um anel, ping alto uma moldura vermelha que pisca, quem não
+pinga um círculo pontilhado, quem não responde fica apagado, aparelho novo ganha estrelinhas e conflito de IP
+aparece duplicado) e dá para arrastar, aproximar, buscar e exportar o mapa em PNG.
 
 ## Bandeja e notificações
 
