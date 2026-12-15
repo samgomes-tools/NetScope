@@ -199,7 +199,7 @@ class SettingsPage(QScrollArea):
         w = self.win
         self.side_vis.setChecked(w.sidebar.isVisible() or s.get("sidebar", True))
         self.side_compact.setChecked(w.sidebar.compact)
-        self.autostart.setChecked(bool(s.get("autostart", True)))
+        self.autostart.setChecked(bool(s.get("autostart", False)))
         self.map_kind.setCurrentIndex(max(0, self.map_kind.findData(w.map_page.view.kind)))
         self.map_group.setCurrentIndex(max(0, self.map_group.findData(w.map_page.view.mode)))
         self.map_legend.setChecked(bool(w.map_page.view.legend_on))

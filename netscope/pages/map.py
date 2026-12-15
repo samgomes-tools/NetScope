@@ -1,9 +1,10 @@
 """Aba MAPA: desenho da rede com o roteador no centro (círculo) ou no topo (árvore), animado."""
+import bisect
 import math
 import os
 
 from PySide6.QtCore import Qt, QPointF, QRectF, QTimer, Signal, QVariantAnimation, QEasingCurve, QElapsedTimer
-from PySide6.QtGui import QPainter, QPen, QColor, QFont, QPainterPath, QFontMetrics
+from PySide6.QtGui import QPainter, QPen, QColor, QFont, QPainterPath, QFontMetrics, QPixmap, QBrush
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QFileDialog, QButtonGroup,
                                QComboBox, QLabel)
 
@@ -149,15 +150,28 @@ def _bezier(a, c, b, n=14):
     return [a * (1 - t) ** 2 + c * (2 * (1 - t) * t) + b * (t * t) for t in (i / n for i in range(n + 1))]
 
 
-def _along(pts, t):
-    """Ponto a uma fração t do comprimento de uma linha poligonal."""
-    lens = [math.hypot(pts[i + 1].x() - pts[i].x(), pts[i + 1].y() - pts[i].y()) for i in range(len(pts) - 1)]
-    d = t * (sum(lens) or 1)
-    for i, ln in enumerate(lens):
-        if d <= ln or i == len(lens) - 1:
-            return pts[i] + (pts[i + 1] - pts[i]) * (min(1.0, d / ln) if ln else 0)
-        d -= ln
-    return pts[-1]
+class _Poly:
+    """Linha poligonal com comprimentos pré-calculados (o tráfego anda nela a cada quadro sem recalcular nada)."""
+    __slots__ = ("pts", "cum", "total", "path")
+
+    def __init__(self, pts):
+        self.pts = pts
+        cum = [0.0]
+        for a, b in zip(pts, pts[1:]):
+            cum.append(cum[-1] + math.hypot(b.x() - a.x(), b.y() - a.y()))
+        self.cum = cum
+        self.total = cum[-1] or 1.0
+        path = QPainterPath(pts[0])
+        for q in pts[1:]:
+            path.lineTo(q)
+        self.path = path
+
+    def at(self, t):
+        d = max(0.0, min(1.0, t)) * self.total
+        i = min(max(bisect.bisect_right(self.cum, d) - 1, 0), len(self.pts) - 2)
+        seg = self.cum[i + 1] - self.cum[i]
+        f = (d - self.cum[i]) / seg if seg else 0.0
+        return self.pts[i] + (self.pts[i + 1] - self.pts[i]) * f
 
 
 class _RoundButton(QLabel):
@@ -205,8 +219,20 @@ class MapView(QWidget):
         self._clock = QElapsedTimer()                       # animação contínua (tráfego, pulsos)
         self._clock.start()
         self._tick = QTimer(self)
-        self._tick.setInterval(33)
-        self._tick.timeout.connect(self.update)
+        self._tick.setInterval(40)  # 25 quadros/s (8/s com a janela fora de foco; parado se minimizada)
+        self._tick.timeout.connect(self._on_tick)
+        self._frames = 0
+        self._sig_ver = 0           # muda quando os aparelhos mudam
+        self._geo_ver = 0           # muda quando um aparelho é arrastado
+        self._geo, self._geo_key = [], None
+        self._cache, self._cache_key = None, None
+        self._labels = {}
+        self._grid_brush, self._grid_key = None, None
+        self.f_name, self.f_big, self.f_sub, self.f_group = (QFont("Noto Sans", 9), QFont("Noto Sans", 10),
+                                                             QFont("Noto Sans", 8), QFont("Noto Sans", 9))
+        self.f_name.setWeight(QFont.Medium)
+        self.f_big.setWeight(QFont.DemiBold)
+        self.f_group.setWeight(QFont.DemiBold)
         self.hover_amt = {}
         self._keep = []
         self.ctl = [_RoundButton(self, "+", "Aproximar (+)", lambda: self.zoom(1.25)),
@@ -225,6 +251,7 @@ class MapView(QWidget):
         relayout = force or old is None or sig[:2] != old[:2] or \
             [x[:2] + x[3:4] for x in sig[2]] != [x[:2] + x[3:4] for x in old[2]]
         self._sig = sig
+        self._sig_ver += 1
         first = not self.hosts and bool(hosts)
         self.hosts = hosts
         self.by_ip = {h.ip: h for h in hosts}
@@ -308,6 +335,11 @@ class MapView(QWidget):
             self._tick.start()
         elif not want and self._tick.isActive():
             self._tick.stop()
+
+    def _on_tick(self):
+        if sts.skip_frame(self):
+            return
+        self.update()
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -409,203 +441,312 @@ class MapView(QWidget):
         ln = math.hypot(n.x(), n.y()) or 1
         return _bezier(hub, (hub + pt) / 2 + n / ln * min(26, ln * 0.08), pt, 12)
 
-    @staticmethod
-    def _path(pts):
-        path = QPainterPath(pts[0])
-        for p in pts[1:]:
-            path.lineTo(p)
-        return path
-
     # -------------------------------------------------------------- pintura
+    # O mapa é pintado em duas camadas:
+    #  - FIXA (fundo, grade, ligações paradas, grupos, aparelhos sem animação e nomes): guardada numa imagem e refeita
+    #    só quando algo muda (aparelhos, zoom, posição, busca, seleção);
+    #  - VIVA (tráfego, símbolos de status, tremor, fantasma, órbitas, estrelinhas): pintada a cada quadro por cima.
+    # Durante movimentos (reorganizar, zoom animado, arrastar) tudo é pintado direto, sem imagem intermediária.
+
+    def _moving(self):
+        za = self._zoom_anim
+        return self._t < 1 or self._drag is not None or (
+            za is not None and za.state() == QVariantAnimation.Running)
+
+    def _geometry(self):
+        key = None if self._moving() else (self._sig_ver, self.kind, self._geo_ver)
+        if key is not None and key == self._geo_key:
+            return self._geo
+        groups = []
+        for gi, (gk, title, _hub, ips) in enumerate(self.groups):
+            hub = self.point("hub:" + gk)
+            devs = []
+            for di, ip in enumerate(ips):
+                h = self.by_ip.get(ip)
+                if h is not None:
+                    devs.append((ip, h, _Poly(self._edge_dev(hub, self.point(ip))), di))
+            groups.append((gi, gk, title, hub, _Poly(self._edge_main(hub)), devs))
+        self._geo, self._geo_key = groups, key
+        return groups
+
+    def _match_fn(self):
+        q = self.query.lower().strip()
+        if not q:
+            return lambda h: True
+        return lambda h: any(q in (x or "").lower() for x in (h.display_name, h.ip, h.mac, h.vendor, h.model))
+
+    def _is_live(self, h):
+        """Aparelho pintado a cada quadro (ele inteiro se mexe): tremor, fantasma, conflito, seleção, mouse."""
+        ls = sts.link_state(h)
+        return (ls in (sts.LAG, sts.OFF) or bool(h.conflict) or h.ip == self.sel_ip
+                or self.hover_amt.get(h.ip, 0.0) > 0.01 or self.appear(h.ip) < 1)
+
+    def _inet(self, P):
+        mon = getattr(self.win, "monitor", None)
+        ist = (mon.inet if mon else {}) or {}
+        icol = QColor(P["green"]) if ist.get("online") else QColor(P["error"]) if ist.get("online") is False \
+            else QColor(P["muted"])
+        return ist, icol
+
     def paintEvent(self, _):
         P = theme.pal()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(P["panel"]))
-        self._grid(p, P)
         if not self.hosts:
+            p.fillRect(self.rect(), QColor(P["panel"]))
+            self._grid(p, P)
             p.setPen(QColor(P["muted"]))
             p.setFont(QFont("Noto Sans", 11))
             p.drawText(self.rect(), Qt.AlignCenter, "Nenhum aparelho para mostrar.\nFaça uma varredura na aba Varredura.")
             p.end()
             return
         now = self._clock.elapsed() / 1000.0
-        animated = anim.enabled()
+        geo = self._geometry()
+        ist, icol = self._inet(P)
+        if self._moving():
+            self._paint_base(p, P, geo, ist, icol)
+        else:
+            res = getattr(getattr(self.win, "conn_page", None), "last_result", None)
+            key = (self.width(), self.height(), self.devicePixelRatioF(), round(self.off.x(), 2),
+                   round(self.off.y(), 2), round(self.scale, 5), self._sig_ver, self._geo_ver, self.kind, self.query,
+                   self.sel_ip, frozenset(k for k, v in self.hover_amt.items() if v > 0.01), theme.current(),
+                   ist.get("online"), round(ist.get("lat") or -1), id(res))
+            if key != self._cache_key or self._cache is None:
+                dpr = self.devicePixelRatioF()
+                pm = QPixmap(max(1, int(self.width() * dpr)), max(1, int(self.height() * dpr)))
+                pm.setDevicePixelRatio(dpr)
+                q = QPainter(pm)
+                self._paint_base(q, P, geo, ist, icol)
+                q.end()
+                self._cache, self._cache_key = pm, key
+            p.drawPixmap(0, 0, self._cache)
+        self._paint_live(p, P, geo, ist, icol, now)
+        if self.legend_on:
+            self._legend(p, P)
+        p.end()
+
+    def _paint_base(self, p, P, geo, ist, icol):
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), QColor(P["panel"]))
+        self._grid(p, P)
         p.save()
         p.translate(self.off)
         p.scale(self.scale, self.scale)
-        q = self.query.lower().strip()
-
-        def match(h):
-            return not q or any(q in (s or "").lower() for s in (h.display_name, h.ip, h.mac, h.vendor, h.model))
-
+        match = self._match_fn()
         router = QPointF(0, 0)
-        mon = getattr(self.win, "monitor", None)
-        ist = (mon.inet if mon else {}) or {}
-        icol = QColor(P["green"]) if ist.get("online") else QColor(P["error"]) if ist.get("online") is False \
-            else QColor(P["muted"])
-        if animated:  # pulso de radar saindo do roteador
-            for k in range(2):
-                ph = (now / 2.6 + k / 2) % 1.0
-                c = QColor(P["accent"])
-                c.setAlphaF(0.28 * (1 - ph))
-                p.setPen(QPen(c, 2))
-                p.setBrush(Qt.NoBrush)
-                p.drawEllipse(router, 36 + ph * 150, 36 + ph * 150)
-        inet_pts = [self.inet + QPointF(0, 22), router - QPointF(0, 34)]
         p.setPen(QPen(icol, 2.4))
-        p.drawLine(inet_pts[0], inet_pts[1])
-        flows = []
-        if ist.get("online"):
-            flows.append((inet_pts[::-1], icol, 1.4, 0.3))
+        p.drawLine(self.inet + QPointF(0, 22), router - QPointF(0, 34))
         accent_line = QColor(theme.mix(P["panel"], P["accent"], 0.55))
-        for gi, (key, title, _hub, ips) in enumerate(self.groups):
-            hub = self.point("hub:" + key)
-            main = self._edge_main(hub)
+        for gi, gk, title, hub, main, devs in geo:
             p.setOpacity(1.0)
             p.setPen(QPen(accent_line, 2.2))
             p.setBrush(Qt.NoBrush)
-            p.drawPath(self._path(main))
-            any_on = False
-            for di, ip in enumerate(ips):
-                h = self.by_ip.get(ip)
-                if h is None:
-                    continue
-                pts = self._edge_dev(hub, self.point(ip))
+            p.drawPath(main.path)
+            for ip, h, poly, di in devs:
                 ls = sts.CONFLICT if h.conflict else sts.link_state(h)
+                if ls in (sts.NOPING, sts.CONFLICT):
+                    continue  # tracejado andando / piscando: camada viva
                 p.setOpacity((1.0 if match(h) else 0.18) * min(1.0, self.appear(ip) + 0.05))
-                self._draw_link(p, pts, ls, now, 2.6 if ip in (self.sel_ip, self.hover_ip) else 1.7,
-                                (di * 0.37) % 1, particles=animated and self._t >= 1 and match(h))
-                if ls not in (sts.OFF, sts.NOPING) and match(h):
-                    any_on = True
-            if any_on:
-                flows.append((main, QColor(P["accent"]), 1.6, gi * 0.21 % 1))
+                self._link_stroke(p, poly, ls, 0.0, 2.6 if ip in (self.sel_ip, self.hover_ip) else 1.7)
         p.setOpacity(1.0)
-        if animated and self._t >= 1:  # tráfego nas ligações principais (roteador -> grupo) e da internet
-            p.setPen(Qt.NoPen)
-            for pts, col, slow, seed in flows:
-                for k in range(2):
-                    ph = (now / (1.8 * slow) + k / 2 + seed) % 1.0
-                    c = QColor(col)
-                    c.setAlphaF(0.9 * math.sin(math.pi * ph))
-                    p.setBrush(c)
-                    p.drawEllipse(_along(pts, ph), 2.6, 2.6)
-        f = QFont("Noto Sans", 9)
-        f.setWeight(QFont.DemiBold)
-        p.setFont(f)
-        fm = QFontMetrics(f)
-        for key, title, _hub, ips in self.groups:
-            hub = self.point("hub:" + key)
-            txt = f"{title}  {len(ips)}"
+        fm = QFontMetrics(self.f_group)
+        p.setFont(self.f_group)
+        for gi, gk, title, hub, main, devs in geo:
+            txt = f"{title}  {len(devs)}"
             w = fm.horizontalAdvance(txt) + 24
             r = QRectF(hub.x() - w / 2, hub.y() - 13, w, 26)
-            p.setOpacity(min(1.0, self.appear("hub:" + key)))
+            p.setOpacity(min(1.0, self.appear("hub:" + gk)))
             p.setPen(QPen(QColor(P["accent"]), 1.3))
             p.setBrush(QColor(theme.mix(P["panel"], P["accent"], 0.22)))
             p.drawRoundedRect(r, 13, 13)
             p.setPen(QColor(P["title"]))
             p.drawText(r, Qt.AlignCenter, txt)
         p.setOpacity(1.0)
-        for key, title, _hub, ips in self.groups:
-            for ip in ips:
-                h = self.by_ip.get(ip)
-                if h is not None:
-                    p.setOpacity(1.0 if match(h) else 0.22)
-                    self._node(p, self.point(ip), h, NODE, now=now, grow=self.appear(ip))
-        p.setOpacity(1.0)
+        for gi, gk, title, hub, main, devs in geo:
+            for ip, h, poly, di in devs:
+                if not self._is_live(h):
+                    self._node_static(p, self.point(ip), h, NODE, False, 1.0 if match(h) else 0.22)
         self._cloud(p, self.inet, icol, ist)
-        if self.gw is not None:
-            self._node(p, router, self.gw, 60, big=True, now=now)
-        else:
+        if self.gw is None:
             self._router_placeholder(p, router)
+        elif not self._is_live(self.gw):
+            self._node_static(p, router, self.gw, 60, True, 1.0)
         p.restore()
-        if self.legend_on:
-            self._legend(p, P)
-        p.end()
+
+    def _paint_live(self, p, P, geo, ist, icol, now):
+        animated = anim.enabled()
+        t = now if animated else 0.35
+        p.setRenderHint(QPainter.Antialiasing)
+        p.save()
+        p.translate(self.off)
+        p.scale(self.scale, self.scale)
+        match = self._match_fn()
+        router = QPointF(0, 0)
+        settled = self._t >= 1
+        if animated:  # pulso de radar saindo do roteador
+            for k in range(2):
+                ph = (now / 2.6 + k / 2) % 1.0
+                c = QColor(P["accent"])
+                c.setAlphaF(0.22 * (1 - ph))
+                p.setPen(QPen(c, 2))
+                p.setBrush(Qt.NoBrush)
+                p.drawEllipse(router, 36 + ph * 150, 36 + ph * 150)
+        flows = []
+        if ist.get("online"):
+            flows.append((_Poly([router - QPointF(0, 34), self.inet + QPointF(0, 22)]), icol, 1.4, 0.3))
+        for gi, gk, title, hub, main, devs in geo:
+            any_on = False
+            for ip, h, poly, di in devs:
+                ls = sts.CONFLICT if h.conflict else sts.link_state(h)
+                m = match(h)
+                op = (1.0 if m else 0.18) * min(1.0, self.appear(ip) + 0.05)
+                p.setOpacity(op)
+                if ls in (sts.NOPING, sts.CONFLICT):
+                    self._link_stroke(p, poly, ls, t, 2.6 if ip in (self.sel_ip, self.hover_ip) else 1.7)
+                if animated and settled and m:
+                    self._link_fx(p, poly, ls, t, (di * 0.37) % 1)
+                if ls not in (sts.OFF, sts.NOPING) and m:
+                    any_on = True
+            if any_on:
+                flows.append((main, QColor(P["accent"]), 1.6, gi * 0.21 % 1))
+        p.setOpacity(1.0)
+        if animated and settled:  # tráfego nas ligações principais (roteador -> grupo) e da internet
+            p.setPen(Qt.NoPen)
+            for poly, col, slow, seed in flows:
+                for k in range(2):
+                    ph = (now / (1.8 * slow) + k / 2 + seed) % 1.0
+                    c = QColor(col)
+                    c.setAlphaF(0.9 * math.sin(math.pi * ph))
+                    p.setBrush(c)
+                    p.drawEllipse(poly.at(ph), 2.6, 2.6)
+        # aparelhos: os "vivos" inteiros; nos fixos, só os efeitos por cima (anel, órbita, estrelas, símbolo)
+        nodes = [(ip, h, NODE, False) for _g, _k, _t, _h, _m, devs in geo for ip, h, _poly, _d in devs]
+        if self.gw is not None:
+            nodes.append((self.gw.ip, self.gw, 60, True))
+        for ip, h, size, big in nodes:
+            pt = router if big else self.point(ip)
+            op = 1.0 if (big or match(h)) else 0.22
+            if self._is_live(h):
+                self._node_live(p, pt, h, size, big, t, 1.0 if big else self.appear(ip), op)
+            else:
+                p.save()
+                p.setOpacity(op)
+                p.translate(pt)
+                self._fx(p, size, h, t)
+                self._badge(p, size, h, t)
+                p.restore()
+        p.restore()
 
     def _grid(self, p, P):
+        """Grade de pontos como textura (um quadradinho repetido): muito mais leve que pintar ponto a ponto."""
         step = 26 * self.scale
         if step < 10:
             return
-        p.setPen(QPen(QColor(theme.mix(P["panel"], P["text"], 0.09)), 1.6))
-        y = self.off.y() % step
-        while y < self.height():
-            x = self.off.x() % step
-            while x < self.width():
-                p.drawPoint(QPointF(x, y))
-                x += step
-            y += step
+        n = max(10, int(round(step)))
+        key = (n, P["panel"], self.devicePixelRatioF())
+        if self._grid_key != key:
+            dpr = self.devicePixelRatioF()
+            tile = QPixmap(int(n * dpr), int(n * dpr))
+            tile.setDevicePixelRatio(dpr)
+            tile.fill(QColor(P["panel"]))
+            q = QPainter(tile)
+            q.setRenderHint(QPainter.Antialiasing)
+            q.setPen(Qt.NoPen)
+            q.setBrush(QColor(theme.mix(P["panel"], P["text"], 0.13)))
+            q.drawEllipse(QPointF(n / 2, n / 2), 0.9, 0.9)
+            q.end()
+            self._grid_brush, self._grid_key = QBrush(tile), key
+        p.save()
+        p.setBrushOrigin(QPointF(self.off.x() % n - n / 2, self.off.y() % n - n / 2))
+        p.fillRect(self.rect(), self._grid_brush)
+        p.restore()
 
     @staticmethod
-    def _draw_link(p, pts, ls, t, width, seed=0.0, particles=True):
-        """Ligação de um aparelho, com a animação própria do estado:
-        ok: tráfego rápido · slow: um pacote lento com rastro · lag: tráfego que trava e anda + brilho pulsando
-        noping: tracejado andando (sondando) · off: tracejado parado e um pacote que se perde no caminho
-        conflict: ligação piscando."""
+    def _link_stroke(p, poly, ls, t, width):
+        """Traço da ligação: contínuo (ok, médio, alto), tracejado andando (não pinga), tracejado parado (sem
+        resposta) ou piscando (conflito)."""
         col = sts.color(ls)
-        path = MapView._path(pts)
         p.setBrush(Qt.NoBrush)
-        if ls == sts.LAG and particles:  # brilho vermelho no ritmo do batimento
-            g = QColor(col)
-            g.setAlphaF(0.28 * sts.heartbeat(t + seed))
-            p.setPen(QPen(g, width + 5, Qt.SolidLine, Qt.RoundCap))
-            p.drawPath(path)
         pen = QPen(col, width, Qt.SolidLine, Qt.RoundCap)
         if ls == sts.NOPING:
             pen.setDashPattern([3, 3])
-            pen.setDashOffset(-(t * 9) % 6 if particles else 0)
+            pen.setDashOffset(-(t * 9) % 6)
         elif ls == sts.OFF:
             pen.setDashPattern([4, 4])
-        elif ls == sts.CONFLICT and particles and (t % 0.7) >= 0.42:
-            c2 = QColor(col)
-            c2.setAlphaF(0.3)
-            pen.setColor(c2)
-        p.setPen(pen)
-        p.drawPath(path)
-        if not particles:
-            return
-        p.setPen(Qt.NoPen)
-
-        def dot(ph, alpha, r=2.6):
             c = QColor(col)
-            c.setAlphaF(max(0.0, min(1.0, alpha)))
-            p.setBrush(c)
-            p.drawEllipse(_along(pts, ph), r, r)
+            c.setAlphaF(0.7)
+            pen.setColor(c)
+        elif ls == sts.CONFLICT and (t % 0.8) >= 0.5:
+            c = QColor(col)
+            c.setAlphaF(0.3)
+            pen.setColor(c)
+        p.setPen(pen)
+        p.drawPath(poly.path)
 
+    @staticmethod
+    def _link_fx(p, poly, ls, t, seed=0.0):
+        """Movimento na ligação, diferente para cada estado:
+        ok: dois pacotes rápidos · médio: um pacote lento com rastro · alto: pacote grande que trava e anda, com
+        brilho vermelho a cada tranco · não pinga: (só o tracejado andando) · sem resposta: pacote que some no
+        meio do caminho e vira um xis · conflito: dois pacotes que se chocam no meio."""
+        col = sts.color(ls)
+
+        def dot(ph, alpha, r=2.6, c=col):
+            cc = QColor(c)
+            cc.setAlphaF(max(0.0, min(1.0, alpha)))
+            p.setBrush(cc)
+            p.drawEllipse(poly.at(ph), r, r)
+
+        if ls == sts.LAG:
+            ph = (t + seed) % 1.2
+            if ph < 0.45:  # brilho no tranco
+                g = QColor(col)
+                g.setAlphaF(0.35 * (1 - ph / 0.45))
+                p.setPen(QPen(g, 7, Qt.SolidLine, Qt.RoundCap))
+                p.setBrush(Qt.NoBrush)
+                p.drawPath(poly.path)
+        p.setPen(Qt.NoPen)
         if ls == sts.OK:
             for k in range(2):
-                ph = (t / 1.6 + k / 2 + seed) % 1.0
+                ph = (t / 1.4 + k / 2 + seed) % 1.0
                 dot(ph, 0.95 * math.sin(math.pi * ph))
         elif ls == sts.SLOW:
-            ph = (t / 3.2 + seed) % 1.0
-            for k in range(4):  # rastro
-                q = ph - k * 0.035
+            ph = (t / 3.4 + seed) % 1.0
+            for k in range(5):  # rastro
+                q = ph - k * 0.03
                 if q > 0:
-                    dot(q, (0.95 - k * 0.22) * math.sin(math.pi * ph), 2.9 - k * 0.45)
+                    dot(q, (0.95 - k * 0.19) * math.sin(math.pi * ph), 3.0 - k * 0.42)
         elif ls == sts.LAG:
-            u = (t / 4.2 + seed) % 1.0 * 5  # 5 saltos: anda rápido, fica parado
+            u = (t / 4.8 + seed) % 1.0 * 4  # 4 trancos: anda rápido, fica parado
             i, f = int(u), u - int(u)
-            mv = min(1.0, f / 0.35)
-            ph = (i + (1 - (1 - mv) ** 3)) / 5
-            dot(ph, 0.95 * math.sin(math.pi * max(0.02, min(0.98, ph))), 3.0)
+            mv = min(1.0, f / 0.3)
+            ph = (i + (1 - (1 - mv) ** 3)) / 4
+            dot(ph, 0.95 * math.sin(math.pi * max(0.03, min(0.97, ph))), 3.6)
         elif ls == sts.OFF:  # pacote que sai do grupo e se perde no meio do caminho
             ph = (t / 3.0 + seed) % 1.0
-            if ph < 0.6:
-                dot(ph, 0.8 * (1 - ph / 0.6), 2.6)
+            if ph < 0.55:
+                dot(ph, 0.85 * (1 - ph / 0.55), 2.6)
             elif ph < 0.95:
-                k = (ph - 0.6) / 0.35
-                c = _along(pts, 0.6)
-                xc = QColor(col)
-                xc.setAlphaF(0.85 * (1 - k))
-                p.setPen(QPen(xc, 1.6, Qt.SolidLine, Qt.RoundCap))
+                k = (ph - 0.55) / 0.4
+                c = poly.at(0.55)
+                xc = QColor(col).lighter(140)
+                xc.setAlphaF(0.9 * (1 - k))
+                p.setPen(QPen(xc, 1.7, Qt.SolidLine, Qt.RoundCap))
                 e = 3 + 2 * k
                 p.drawLine(c + QPointF(-e, -e), c + QPointF(e, e))
                 p.drawLine(c + QPointF(-e, e), c + QPointF(e, -e))
                 p.setPen(Qt.NoPen)
-        elif ls == sts.CONFLICT:
-            for k in range(2):
-                ph = (t / 1.1 + k / 2 + seed) % 1.0
-                dot(ph, 0.9 * math.sin(math.pi * ph))
+        elif ls == sts.CONFLICT:  # dois pacotes, um de cada ponta, que se chocam no meio
+            ph = (t / 1.6 + seed) % 1.0
+            if ph < 0.5:
+                q = ph
+                dot(q, 0.95, 2.8)
+                dot(1 - q, 0.95, 2.8)
+            elif ph < 0.75:
+                k = (ph - 0.5) / 0.25
+                c = QColor(col)
+                c.setAlphaF(0.8 * (1 - k))
+                p.setBrush(c)
+                p.drawEllipse(poly.at(0.5), 3 + 9 * k, 3 + 9 * k)
 
     LEGEND = (sts.OK, sts.SLOW, sts.LAG, sts.NOPING, sts.OFF, sts.NEW, sts.CONFLICT)
 
@@ -619,24 +760,27 @@ class MapView(QWidget):
         t = self._clock.elapsed() / 1000.0 if anim.enabled() else 0.35
         r = self._legend_rect()
         cols = int((r.width() - 16) // 190)
+        p.setRenderHint(QPainter.Antialiasing)
         bg = QColor(P["bg"])
         bg.setAlphaF(0.92)
         p.setPen(QPen(QColor(P["border"]), 1))
         p.setBrush(bg)
         p.drawRoundedRect(r, 8, 8)
-        f2 = QFont("Noto Sans", 8)
+        f2 = QFont(self.f_sub)
         f2.setWeight(QFont.DemiBold)
         p.setFont(f2)
         p.setPen(QColor(P["title"]))
         p.drawText(QRectF(r.x() + 12, r.y() + 7, r.width(), 14), Qt.AlignLeft, "Legenda")
-        p.setFont(QFont("Noto Sans", 8))
+        p.setFont(self.f_sub)
         for i, st in enumerate(self.LEGEND):
             x = r.x() + 12 + (i % cols) * 190
             y = r.y() + 33 + (i // cols) * 19
-            a, b = QPointF(x, y), QPointF(x + 26, y)
             if st != sts.NEW:
-                self._draw_link(p, [a, b], st, t, 2.0, 0.1 * i, particles=anim.enabled())
-            sts.paint_dot(p, QPointF(x + 33, y), 3.6, st, t)
+                poly = _Poly([QPointF(x, y), QPointF(x + 24, y)])
+                self._link_stroke(p, poly, st, t, 2.0)
+                if anim.enabled():
+                    self._link_fx(p, poly, st, t, 0.1 * i)
+            sts.paint_dot(p, QPointF(x + 33, y), 4.0, st, t)
             p.setPen(QColor(P["text"]))
             p.drawText(QRectF(x + 43, y - 8, 146, 16), Qt.AlignLeft | Qt.AlignVCenter, sts.LEGEND[st])
 
@@ -650,14 +794,12 @@ class MapView(QWidget):
             path.addEllipse(QPointF(x + dx, y + dy), r, r)
         path.addRoundedRect(QRectF(x - 23, y + 1, 46, 14), 7, 7)
         p.drawPath(path.simplified())
-        f = QFont("Noto Sans", 10)
-        f.setWeight(QFont.DemiBold)
-        p.setFont(f)
+        p.setFont(self.f_big)
         p.setPen(QColor(P["title"]))
         res = getattr(getattr(self.win, "conn_page", None), "last_result", None)
         prov = ((res or {}).get("provider") or {}).get("name") if isinstance(res, dict) else None
         p.drawText(QRectF(x + 34, y - 17, 320, 18), Qt.AlignLeft, "Internet" + (f" · {prov}" if prov else ""))
-        p.setFont(QFont("Noto Sans", 8))
+        p.setFont(self.f_sub)
         p.setPen(QColor(P["muted"]))
         sub = "online" if st.get("online") else "fora do ar" if st.get("online") is False else "não medida (monitor parado)"
         if st.get("online") and st.get("lat") is not None:
@@ -670,18 +812,28 @@ class MapView(QWidget):
         p.drawPixmap(QPointF(pt.x() - 30, pt.y() - 30), icons.kind_pixmap("router", 60))
         p.setOpacity(1)
         p.setPen(QColor(P["muted"]))
-        p.setFont(QFont("Noto Sans", 9))
+        p.setFont(self.f_name)
         p.drawText(QRectF(pt.x() - 100, pt.y() + 36, 200, 16), Qt.AlignHCenter, "Roteador (não encontrado)")
 
-    def _node(self, p, pt, h, s, big=False, now=0.0, grow=1.0):
+    # ---------------------------------------------------------------- aparelhos
+    def _node_static(self, p, pt, h, s, big, op):
+        p.save()
+        p.setOpacity(op)
+        p.translate(pt)
+        self._body(p, s, h, sts.link_state(h), 0.35)
+        self._label(p, s, h, big)
+        p.restore()
+
+    def _node_live(self, p, pt, h, s, big, t, grow, op):
         P = theme.pal()
-        st = host_state(h)
         hov = self.hover_amt.get(h.ip, 0.0)
         k = grow * (1 + 0.12 * hov)
         if k <= 0.02:
             return
         animated = anim.enabled()
+        ls = sts.link_state(h)
         p.save()
+        p.setOpacity(op)
         p.translate(pt)
         p.scale(k, k)
         sel = h.ip == self.sel_ip
@@ -690,87 +842,167 @@ class MapView(QWidget):
             p.setBrush(QColor(theme.mix(P["panel"], P["accent"], 0.22 if sel else 0.10 * hov)))
             p.drawRoundedRect(QRectF(-s / 2 - 7, -s / 2 - 7, s + 14, s + 14), 10, 10)
             if sel and animated:  # anel pulsando em volta do selecionado
-                ph = (now / 1.6) % 1.0
+                ph = (t / 1.6) % 1.0
                 c = QColor(P["accent"])
                 c.setAlphaF(0.5 * (1 - ph))
                 p.setPen(QPen(c, 2))
                 p.setBrush(Qt.NoBrush)
                 e = 7 + ph * 12
                 p.drawRoundedRect(QRectF(-s / 2 - e, -s / 2 - e, s + 2 * e, s + 2 * e), 10 + ph * 6, 10 + ph * 6)
-        ls = sts.link_state(h)
+        if ls == sts.LAG and not h.conflict:  # ping alto: o aparelho treme em rajadas
+            p.translate(2.6 * sts.shake(t), 0)
+        self._body(p, s, h, ls, t, live=True)
+        self._fx(p, s, h, t)
+        self._badge(p, s, h, t)
+        self._label(p, s, h, big)
+        p.restore()
+
+    def _body(self, p, s, h, ls, t, live=False):
+        """Fundo e ícone do aparelho (com moldura de alerta, fantasma ou 'divisão' quando for o caso)."""
+        P = theme.pal()
         op = p.opacity()
-        t = now if animated else 0.35
-        if animated and ls == sts.LAG:  # ping alto: o aparelho "treme" no batimento
-            p.translate(1.8 * sts.heartbeat(t) * math.sin(t * 55), 0)
-        if ls == sts.SLOW:  # ping médio: halo laranja respirando
-            kk = 0.5 - 0.5 * math.cos(2 * math.pi * t / 2.4)
-            g = sts.color(ls)
-            g.setAlphaF(0.10 + 0.16 * kk)
-            p.setPen(Qt.NoPen)
-            p.setBrush(g)
-            e = 4 + 4 * kk
-            p.drawRoundedRect(QRectF(-s / 2 - e, -s / 2 - e, s + 2 * e, s + 2 * e), 10 + e, 10 + e)
-        elif ls == sts.LAG:  # ping alto: moldura vermelha batendo
-            g = sts.color(ls)
-            g.setAlphaF(0.25 + 0.6 * sts.heartbeat(t))
-            p.setPen(QPen(g, 2.2))
+        if live and h.conflict:  # conflito: duas cópias do aparelho se afastando e voltando
+            col = sts.color(sts.CONFLICT)
+            p.setPen(QPen(col, 2.2))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(-s / 2 - 5, -s / 2 - 5, s + 10, s + 10), 9, 9)
-        elif ls == sts.NOPING:  # não pinga: órbita tracejada girando
+            dx = 7 * math.sin(2 * math.pi * t / 1.4)
+            pm = icons.kind_pixmap(h.kind, int(s))
+            p.setOpacity(op * 0.45)
+            p.drawPixmap(QPointF(-s / 2 - dx, -s / 2), pm)
+            p.drawPixmap(QPointF(-s / 2 + dx, -s / 2), pm)
+            p.setOpacity(op)
+        elif live and ls == sts.LAG:  # ping alto: moldura vermelha que acende a cada rajada de tremor
             g = sts.color(ls)
-            pen = QPen(g, 1.8, Qt.SolidLine, Qt.RoundCap)
+            g.setAlphaF(0.3 + 0.7 * max(0.0, 1 - (t % 1.2) / 0.5))
+            p.setPen(QPen(g, 2.4))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(-s / 2 - 5, -s / 2 - 5, s + 10, s + 10), 9, 9)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(P["panel"]))  # fundo sólido: as ligações não aparecem através do ícone
+        p.drawRoundedRect(QRectF(-s / 2, -s / 2, s, s), s * .16, s * .16)
+        if live and h.conflict:
+            p.setOpacity(op * 0.85)
+        elif ls == sts.OFF:  # sem resposta: ícone fantasma, some e volta devagar
+            kk = 0.5 - 0.5 * math.cos(2 * math.pi * t / 3.2)
+            p.setOpacity(op * (0.22 + 0.3 * kk))
+        p.drawPixmap(QPointF(-s / 2, -s / 2), icons.kind_pixmap(h.kind, int(s)))
+        p.setOpacity(op)
+
+    def _fx(self, p, s, h, t):
+        """Efeitos em volta do aparelho (não cobrem o ícone)."""
+        ls = sts.link_state(h)
+        if h.conflict:
+            pass
+        elif ls == sts.SLOW:  # ping médio: anel laranja respirando
+            kk = 0.5 - 0.5 * math.cos(2 * math.pi * t / 2.0)
+            g = sts.color(ls)
+            g.setAlphaF(0.2 + 0.6 * kk)
+            p.setPen(QPen(g, 2.0))
+            p.setBrush(Qt.NoBrush)
+            e = 3 + 6 * kk
+            p.drawRoundedRect(QRectF(-s / 2 - e, -s / 2 - e, s + 2 * e, s + 2 * e), 8 + e, 8 + e)
+        elif ls == sts.NOPING:  # não pinga: órbita tracejada girando
+            pen = QPen(sts.color(ls), 1.9, Qt.SolidLine, Qt.RoundCap)
             pen.setDashPattern([2.5, 3.5])
             pen.setDashOffset(-(t * 6) % 6)
             p.setPen(pen)
             p.setBrush(Qt.NoBrush)
-            p.drawEllipse(QPointF(0, 0), s * 0.78, s * 0.78)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(P["panel"]))  # fundo sólido: as ligações não aparecem através do ícone
-        p.drawRoundedRect(QRectF(-s / 2, -s / 2, s, s), s * .16, s * .16)
-        if ls == sts.OFF:  # sem resposta: some e volta devagar, como um fantasma
-            kk = 0.5 - 0.5 * math.cos(2 * math.pi * t / 3.2)
-            p.setOpacity(op * (0.28 + 0.24 * kk))
-        p.drawPixmap(QPointF(-s / 2, -s / 2), icons.kind_pixmap(h.kind, int(s)))
-        p.setOpacity(op)
+            p.drawEllipse(QPointF(0, 0), s * 0.8, s * 0.8)
+        if h.is_new:  # novo: estrelinhas piscando em volta
+            col = sts.color(sts.NEW)
+            for (x, y), ph in (((-s / 2 - 6, -s / 2 - 6), 0.0), ((-s / 2 - 10, s * 0.12), 0.33),
+                               ((s * 0.05, -s / 2 - 11), 0.66)):
+                sts.sparkle(p, QPointF(x, y), 4.2, col, t, ph)
+
+    def _badge(self, p, s, h, t):
+        P = theme.pal()
         corner = QPointF(s / 2 - 3, -s / 2 + 3)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(P["panel"]))
-        p.drawEllipse(corner, 7, 7)
-        sts.paint_dot(p, corner, 5.0, st, t)
-        f = QFont("Noto Sans", 10 if big else 9)
-        f.setWeight(QFont.DemiBold if big else QFont.Medium)
-        p.setFont(f)
-        fm = QFontMetrics(f)
+        p.drawEllipse(corner, 7.5, 7.5)
+        sts.paint_dot(p, corner, 5.0, sts.state(h), t)
+
+    def _label(self, p, s, h, big):
+        """Nome e IP do aparelho, de uma imagem guardada (texto é o mais caro de pintar)."""
+        right = self.kind == "tree" and not big
+        if self._moving():  # zoom/posição mudando a cada quadro: imagem guardada não serviria
+            self._label_draw(p, h, big, right, False, s)
+            return
+        pm = self._label_pm(h, big, right)
+        if right:
+            p.drawPixmap(QPointF(s / 2 + 10, -19), pm)
+        else:
+            p.drawPixmap(QPointF(-pm.width() / pm.devicePixelRatio() / 2, s / 2 + 6), pm)
+
+    def _label_text(self, h, big, right):
+        ls = sts.link_state(h)
         nm = h.display_name if not (h.is_self and not h.name) else "Este computador"
         lat = "sem resposta" if ls == sts.OFF else "não pinga" if ls == sts.NOPING else (
             f"{h.latency:.0f} ms" if h.latency is not None and h.latency >= 1
             else "< 1 ms" if h.latency is not None else "responde")
-        right = self.kind == "tree" and not big
-        name = fm.elidedText(nm + ("  NOVO" if h.is_new else ""), Qt.ElideRight, 165 if right else 150)
-        p.setPen(QColor(P["title"] if ls != sts.OFF else P["muted"]))
-        if right:  # árvore: rótulo à direita do ícone
-            p.drawText(QRectF(s / 2 + 10, -19, 175, 18), Qt.AlignLeft | Qt.AlignBottom, name)
-            p.setFont(QFont("Noto Sans", 8))
-            p.setPen(QColor(P["muted"]))
-            p.drawText(QRectF(s / 2 + 10, 1, 175, 16), Qt.AlignLeft, f"{h.ip} · {lat}")
+        fn = self.f_big if big else self.f_name
+        name = QFontMetrics(fn).elidedText(nm + ("  NOVO" if h.is_new else ""), Qt.ElideRight, 165 if right else 150)
+        return name, f"{h.ip} · {lat}", ls == sts.OFF, fn
+
+    def _label_draw(self, q, h, big, right, local, s=NODE):
+        """Pinta nome e IP. local=True: na origem de uma imagem; False: na posição certa em volta do aparelho."""
+        P = theme.pal()
+        name, sub, off, fn = self._label_text(h, big, right)
+        if right:
+            W, H = 178, 36
         else:
-            y0 = s / 2 + 6
-            sub = f"{h.ip} · {lat}"
-            fs = QFont("Noto Sans", 8)
-            tw = max(fm.horizontalAdvance(name), QFontMetrics(fs).horizontalAdvance(sub)) + 10
+            W, H = max(QFontMetrics(fn).horizontalAdvance(name), QFontMetrics(self.f_sub).horizontalAdvance(sub)) + 12, 34
+        if not local:
+            q.save()
+            q.translate(QPointF(s / 2 + 10, -19) if right else QPointF(-W / 2, s / 2 + 6))
+        if right:
+            q.setFont(fn)
+            q.setPen(QColor(P["title"] if not off else P["muted"]))
+            q.drawText(QRectF(0, 0, W, 18), Qt.AlignLeft | Qt.AlignBottom, name)
+            q.setFont(self.f_sub)
+            q.setPen(QColor(P["muted"]))
+            q.drawText(QRectF(0, 20, W, 16), Qt.AlignLeft, sub)
+        else:
             halo = QColor(P["panel"])
             halo.setAlphaF(0.82)  # fundo discreto: as ligações não riscam o nome
-            p.save()
-            p.setPen(Qt.NoPen)
-            p.setBrush(halo)
-            p.drawRoundedRect(QRectF(-tw / 2, y0 + 1, tw, 32), 5, 5)
-            p.restore()
-            p.setPen(QColor(P["title"] if ls != sts.OFF else P["muted"]))
-            p.drawText(QRectF(-90, y0, 180, 18), Qt.AlignHCenter, name)
-            p.setFont(QFont("Noto Sans", 8))
-            p.setPen(QColor(P["muted"]))
-            p.drawText(QRectF(-90, y0 + 17, 180, 14), Qt.AlignHCenter, f"{h.ip} · {lat}")
-        p.restore()
+            q.setPen(Qt.NoPen)
+            q.setBrush(halo)
+            q.drawRoundedRect(QRectF(0, 1, W, 32), 5, 5)
+            q.setFont(fn)
+            q.setPen(QColor(P["title"] if not off else P["muted"]))
+            q.drawText(QRectF(0, 0, W, 18), Qt.AlignHCenter, name)
+            q.setFont(self.f_sub)
+            q.setPen(QColor(P["muted"]))
+            q.drawText(QRectF(0, 17, W, 14), Qt.AlignHCenter, sub)
+        if not local:
+            q.restore()
+        return W, H
+
+    def _label_pm(self, h, big, right):
+        # resolução exata para o zoom atual: a imagem cai pixel a pixel na tela, sem borrar
+        dpr = max(0.3, round(self.devicePixelRatioF() * self.scale, 3))
+        name, sub, off, fn = self._label_text(h, big, right)
+        key = (name, sub, big, right, off, dpr, theme.current())
+        pm = self._labels.get(key)
+        if pm is not None:
+            return pm
+        if len(self._labels) > 1500:
+            self._labels.clear()
+        if right:
+            W, H = 178, 36
+        else:
+            W, H = max(QFontMetrics(fn).horizontalAdvance(name), QFontMetrics(self.f_sub).horizontalAdvance(sub)) + 12, 34
+        pm = QPixmap(max(1, math.ceil(W * dpr)), max(1, math.ceil(H * dpr)))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.transparent)
+        q = QPainter(pm)
+        q.setRenderHint(QPainter.Antialiasing)
+        q.setRenderHint(QPainter.TextAntialiasing)
+        self._label_draw(q, h, big, right, True)
+        q.end()
+        self._labels[key] = pm
+        return pm
 
     # -------------------------------------------------------------- mouse
     def hit(self, pos):
@@ -843,6 +1075,7 @@ class MapView(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, e):
+        self._geo_ver += 1
         if self._drag and self._drag[0] == "node":
             self._save("map_pos2", self.manual)
         self._drag = None

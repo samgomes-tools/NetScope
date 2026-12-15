@@ -1,5 +1,29 @@
 # Novidades do NetScope
 
+## 1.4.1
+
+### Mais leve
+- O mapa ficou cerca de 3 vezes mais rápido: a parte parada (grade, ligações, grupos, aparelhos e nomes) é
+  guardada como imagem e só é refeita quando algo muda; a cada quadro só é pintado o que se mexe.
+- Nomes dos aparelhos guardados como imagem na resolução exata do zoom (nítidos e sem custo a cada quadro).
+- Animações a 25 quadros/s; com a janela fora de foco caem para ~8 quadros/s e param com ela minimizada.
+- A lista só repinta a coluna de status, e só quando há algum estado animado.
+
+### Cada estado com forma própria (reconhecível de relance)
+| Estado | Lista e legenda | Mapa |
+|---|---|---|
+| Responde rápido | ● verde parada | dois pacotes rápidos na ligação |
+| Ping médio | ● laranja "respirando" | anel laranja respirando, pacote lento com rastro |
+| Ping alto | ▲ vermelho tremendo | aparelho treme em rajadas com moldura vermelha, tráfego trava e anda |
+| Não pinga | ◇ roxo girando | órbita tracejada girando, linha tracejada andando |
+| Sem resposta | ✕ cinza apagando | ícone fantasma, pacote que se perde e vira um xis |
+| Aparelho novo | ✦ azul piscando | estrelinhas em volta do aparelho |
+| Conflito de IP | ●● rosa trocando de lugar | aparelho "dividido" em dois, pacotes que se chocam no meio |
+
+### Varredura só quando você pedir
+- O app não começa mais a varredura sozinho ao abrir: clique em **Varrer** (ou F5). Quem preferir o jeito
+  antigo liga em Configurações → Varredura → "Varrer a rede ao abrir o NetScope".
+
 ## 1.4.0
 
 ### Mapa da rede (novo)

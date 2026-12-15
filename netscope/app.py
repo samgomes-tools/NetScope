@@ -294,7 +294,7 @@ class MainWindow(QMainWindow):
                 pass
         self.go("scan")
         self.refresh_pill()
-        if s.get("autostart", True):
+        if s.get("autostart", False):  # por padrão a varredura só começa quando o usuário clicar
             QTimer.singleShot(350, self.scan_page.start)
         mcfg = self.monitor.cfg
         if mcfg.get("advanced_on_start") and not HELPER.active:

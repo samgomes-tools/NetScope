@@ -297,7 +297,8 @@ class HostTree(QTreeWidget):
         self._states.clear()
 
     def _tick_status(self):
-        if self.isColumnHidden(C_STATUS) or not any(v in sts.ANIMATED for v in self._states.values()):
+        if self.isColumnHidden(C_STATUS) or not any(v in sts.ANIMATED for v in self._states.values()) \
+                or sts.skip_frame(self):
             return
         hv = self.header()
         x = hv.sectionViewportPosition(C_STATUS)
