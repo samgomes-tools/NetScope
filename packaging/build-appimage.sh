@@ -25,6 +25,10 @@ mkdir -p "$B/cache"
 echo "==> NetScope $VER"
 
 # ---------------------------------------------------------------- Python portátil
+# AppDir de uma build anterior já vem enxugado (sem pip): se faltar algum módulo Qt, recomeça do zero
+if [ -x "$A/usr/python3/bin/python3" ] && ! "$A/usr/python3/bin/python3" -c "import PySide6.QtWidgets, PySide6.QtDBus" 2>/dev/null; then
+  rm -rf "$A"
+fi
 if [ ! -x "$A/usr/python3/bin/python3" ]; then
   rm -rf "$A"
   mkdir -p "$A/usr"
@@ -41,6 +45,13 @@ if [ ! -x "$A/usr/python3/bin/python3" ]; then
         grep -oE "$PAT" | head -1 || true)
       [ -n "$name" ] && url="https://github.com/astral-sh/python-build-standalone/releases/download/$tag/$name"
     fi
+    if [ -z "$url" ]; then  # sem API nem página: última tag pelo git e a versão exata pelo downloads.json
+      tag=$(git ls-remote --tags https://github.com/astral-sh/python-build-standalone 2>/dev/null |
+        grep -oE 'refs/tags/[0-9]{8}$' | sort | tail -1 | cut -d/ -f3 || true)
+      ver=$("${CURL[@]}" "https://raw.githubusercontent.com/astral-sh/python-build-standalone/$tag/pythonbuild/downloads.json" |
+        python3 -c "import json,sys;print(json.load(sys.stdin)['cpython-$PY_SERIES']['version'])" 2>/dev/null || true)
+      [ -n "$tag" ] && [ -n "$ver" ] && url="https://github.com/astral-sh/python-build-standalone/releases/download/$tag/cpython-$ver%2B$tag-$ARCH-unknown-linux-gnu-install_only_stripped.tar.gz"
+    fi
     [ -n "$url" ] || { echo "Python $PY_SERIES não encontrado"; exit 1; }
     tarball="$B/cache/$(basename "$url" | sed 's/%2B/+/g')"
     "${CURL[@]}" -o "$tarball" "$url"
@@ -53,7 +64,7 @@ PY="$A/usr/python3/bin/python3"
 PYLIB=$(ls -d "$A"/usr/python3/lib/python3.*/ | head -1)
 
 # ---------------------------------------------------------------- PySide6
-if ! "$PY" -c "import PySide6" 2>/dev/null; then
+if ! "$PY" -c "import PySide6.QtWidgets, PySide6.QtDBus" 2>/dev/null; then
   echo "==> Instalando PySide6 Essentials ${PYSIDE_VERSION:-(última)}"
   "$PY" -m pip install --quiet --no-compile --disable-pip-version-check "pyside6-essentials${PYSIDE_VERSION:+==$PYSIDE_VERSION}"
 fi
@@ -68,9 +79,9 @@ rm -rf "$A"/usr/python3/include "$A"/usr/python3/share "$A"/usr/python3/lib/pkgc
        "$A"/usr/python3/lib/tk* "$A"/usr/python3/lib/itcl* "$A"/usr/python3/lib/thread*
 rm -f "$A"/usr/python3/bin/{2to3*,idle3*,pydoc3*,python3*-config,pip*}
 rm -rf "$SP"/pip "$SP"/pip-* "$SP"/setuptools* "$SP"/_distutils_hack "$SP"/distutils-precedence.pth
-# só os módulos Qt usados (Core, Gui, Widgets) e as bibliotecas de que dependem
+# só os módulos Qt usados (Core, Gui, Widgets, DBus) e as bibliotecas de que dependem
 ( cd "$SP/PySide6" && for f in *.abi3.so *.pyi; do
-    case "$f" in QtCore.*|QtGui.*|QtWidgets.*) ;; *) rm -f "$f";; esac; done
+    case "$f" in QtCore.*|QtGui.*|QtWidgets.*|QtDBus.*) ;; *) rm -f "$f";; esac; done
   rm -rf assistant designer linguist lrelease lupdate qmlls qmlformat qmllint qmlimportscanner qmltyperegistrar \
          uic rcc balsam* svgtoqml *.exe include typesystems glue scripts examples Qt/qml Qt/metatypes Qt/libexec \
          Qt/resources/qtwebengine* )
