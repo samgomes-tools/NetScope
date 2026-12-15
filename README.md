@@ -33,6 +33,13 @@ agrupados por tipo ou fabricante. A cor de cada ligação mostra a latência, o 
 cada estado tem forma e animação próprias (ping médio respira, ping alto treme, quem não pinga ganha uma
 órbita girando, quem não responde vira fantasma, aparelho novo brilha e conflito de IP se divide) e dá para arrastar, aproximar, buscar e exportar o mapa em PNG.
 
+## Bandeja e notificações
+
+O NetScope fica na **bandeja do sistema** com um ponto colorido mostrando o estado da rede (verde tudo bem,
+laranja alertas, vermelho algo caiu) e continua vigiando com a janela fechada. Os alertas chegam como
+**notificações nativas do Plasma**, com botões que abrem o app direto no Monitor, no aparelho ou no mapa.
+Ajuste em Configurações → Bandeja e notificações.
+
 ## Visual do KDE Plasma 6
 
 O tema padrão é o **Breeze** do Plasma 6. No modo automático o NetScope acompanha o esquema de cores

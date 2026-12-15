@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrol
 
 from scopekit import theme, anim, updater
 from scopekit.ui import label, section, btn
-from .. import actions, store, GITHUB_REPO
+from .. import actions, store, notifier, tray, monitor as mon_mod, GITHUB_REPO
 from .about import _card
 
 SHORTCUTS = [("F5", "Iniciar ou parar a varredura"), ("Ctrl+1 … Ctrl+5", "Ir para Varredura, Mapa, Monitor, "
@@ -155,7 +155,35 @@ class SettingsPage(QScrollArea):
         # ---- monitor
         v, f = card("Monitor")
         f.row("Vigilância", btn("Configurar o monitor…", None, win.monitor_page.configure),
-              hint="O que vigiar, intervalo, notificações e iniciar junto com o sistema.")
+              hint="O que vigiar, de quanto em quanto tempo e quais alertas viram notificação.")
+
+        # ---- bandeja e notificações
+        v, f = card("Bandeja e notificações")
+        self.tray_on = QCheckBox("Mostrar o NetScope na bandeja do sistema")
+        self.tray_on.toggled.connect(self._save_tray)
+        f.row("Bandeja", self.tray_on,
+              hint=None if tray.available() else "A área de trabalho não oferece bandeja agora (no Plasma ela "
+                                                 "fica no painel, perto do relógio).")
+        self.tray_close = QCheckBox("Ao fechar a janela, continuar rodando na bandeja")
+        self.tray_close.toggled.connect(self._save_tray)
+        f.row("", self.tray_close, hint="Clique no ícone para abrir; clique do meio varre a rede.")
+        self.login = QCheckBox("Abrir na bandeja ao entrar no sistema (com o monitor, se estiver ligado)")
+        self.login.toggled.connect(self._save_login)
+        f.row("Ao entrar", self.login)
+        self.notify_on = QCheckBox("Mostrar notificações do sistema")
+        self.notify_on.toggled.connect(self._save_notify)
+        self.notify_scan = QCheckBox("Avisar quando a varredura terminar com a janela em segundo plano")
+        self.notify_scan.toggled.connect(lambda on: self._set("notify_scan", on))
+        self.notify_upd = QCheckBox("Avisar sobre versões novas do NetScope")
+        self.notify_upd.toggled.connect(lambda on: self._set("notify_update", on))
+        f.row("Notificações", self.notify_on)
+        f.row("", self.notify_scan)
+        f.row("", self.notify_upd,
+              hint="Os alertas do monitor (quedas, aparelho desconhecido, conflito de IP, DHCP) são escolhidos em "
+                   "Configurar o monitor. No Plasma, som e jeito de exibir ficam em Configurações do Sistema → "
+                   "Notificações.")
+        self.notify_err = label("", danger=True)
+        f.row("Testar", btn("Enviar notificação de teste", None, self._test_notify), self.notify_err)
 
         # ---- atualizações
         v, f = card("Atualizações")
@@ -203,6 +231,16 @@ class SettingsPage(QScrollArea):
         self.map_kind.setCurrentIndex(max(0, self.map_kind.findData(w.map_page.view.kind)))
         self.map_group.setCurrentIndex(max(0, self.map_group.findData(w.map_page.view.mode)))
         self.map_legend.setChecked(bool(w.map_page.view.legend_on))
+        self.tray_on.setChecked(bool(s.get("tray", True)))
+        self.tray_close.setChecked(bool(s.get("close_to_tray", True)))
+        self.tray_close.setEnabled(self.tray_on.isChecked())
+        mcfg = mon_mod.settings()
+        self.login.setChecked(bool(mcfg.get("autostart")))
+        self.notify_on.setChecked(bool(mcfg.get("notify", True)))
+        self.notify_scan.setChecked(bool(s.get("notify_scan", True)))
+        self.notify_upd.setChecked(bool(s.get("notify_update", True)))
+        for c in (self.notify_scan, self.notify_upd):
+            c.setEnabled(self.notify_on.isChecked())
         self.auto.setChecked(bool(s.get("auto_update", True)))
         self.inst.setChecked(bool(s.get("auto_install", True)))
         self.inst.setEnabled(self.auto.isChecked())
@@ -225,6 +263,42 @@ class SettingsPage(QScrollArea):
         s = store.settings()
         s[k] = v
         store.save_settings(s)
+
+    def _save_tray(self, *_):
+        if self._busy:
+            return
+        s = store.settings()
+        s["tray"] = self.tray_on.isChecked()
+        s["close_to_tray"] = self.tray_close.isChecked()
+        store.save_settings(s)
+        self.tray_close.setEnabled(self.tray_on.isChecked())
+        self.win.tray.apply()
+
+    def _save_login(self, on):
+        if self._busy:
+            return
+        from .monitor import set_autostart
+        cfg = mon_mod.settings()
+        cfg["autostart"] = on
+        mon_mod.save_settings(cfg)
+        self.win.monitor.cfg["autostart"] = on
+        set_autostart(on)
+
+    def _save_notify(self, on):
+        if self._busy:
+            return
+        cfg = mon_mod.settings()
+        cfg["notify"] = on
+        mon_mod.save_settings(cfg)
+        self.win.monitor.cfg["notify"] = on
+        for c in (self.notify_scan, self.notify_upd):
+            c.setEnabled(on)
+
+    def _test_notify(self):
+        ok = notifier.center().send("NetScope", "As notificações vão aparecer assim. Clique para abrir o app.",
+                                    "normal", [("default", "Abrir", "settings")], force=True)
+        self.notify_err.setText("" if ok else "Não foi possível notificar: falta o gdbus ou o notify-send "
+                                              "(veja a aba Diagnóstico).")
 
     def _set_group(self, _i):
         if self._busy:

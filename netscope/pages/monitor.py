@@ -476,7 +476,8 @@ class MonitorDialog(ScopeDialog):
             self.body.addWidget(label("Para notificações instale o pacote indicado na aba Diagnóstico (notify-send).",
                                       danger=True))
         test = btn("Testar notificação", "cancel", lambda: notifier.notify(
-            "NetScope", "As notificações do monitor vão aparecer assim.") or self.win_toast())
+            "NetScope", "As notificações do monitor vão aparecer assim.", force=True,
+            targets=[("default", "Abrir", "mon")]) or self.win_toast())
         self.foot.insertWidget(0, test)
         self.err = label("", danger=True)
         self.body.addWidget(self.err)

@@ -234,6 +234,8 @@ class ScanPage(QWidget):
         self.go_b.setProperty("kind", "danger")
         repolish(self.go_b)
         self.win.set_pill("VARRENDO", "busy")
+        if getattr(self.win, "tray", None) is not None:
+            self.win.tray.changed()
         self.status.setText(f"Varrendo {len(ips)} endereços…")
         self.bar.setValue(0)
         self.bar.show()
@@ -303,6 +305,9 @@ class ScanPage(QWidget):
         self.status.setText(" · ".join(parts))
         self._update_chips()
         self.win.refresh_pill()
+        self.win.notify_scan_done(len(alive), new, len(gone), summary.get("conflicts", 0), summary.get("stopped"))
+        if getattr(self.win, "tray", None) is not None:
+            self.win.tray.changed()
         if summary.get("error"):
             message(self, "Erro na varredura", "A varredura parou por um erro inesperado.", "error", summary["error"])
 

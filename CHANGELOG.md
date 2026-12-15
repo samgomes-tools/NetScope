@@ -2,6 +2,24 @@
 
 ## 1.4.1
 
+### Ícone na bandeja do sistema (novo)
+- O NetScope fica na bandeja do Plasma (perto do relógio). O ícone ganha um ponto com o estado da rede:
+  verde (monitor ligado, tudo bem), azul (varrendo), laranja (alertas não lidos) e vermelho (internet, roteador
+  ou favorito fora do ar, ou conflito de IP). Passando o mouse aparece o resumo.
+- Clique abre ou esconde a janela; clique do meio varre a rede.
+- Menu com varrer agora, ligar/desligar o monitor, testar a conexão, alertas, mapa, configurações e sair.
+- Fechar a janela deixa o NetScope rodando na bandeja, vigiando a rede (Ctrl+Q ou "Sair do NetScope" fecha
+  de vez). Com "abrir ao entrar no sistema", ele inicia só na bandeja.
+
+### Notificações nativas do KDE (novo)
+- Notificações pelo serviço do próprio Plasma, com botões: **Ver no Monitor**, **Ver o aparelho**, **Ver no
+  mapa**, **Reiniciar agora**. Clicar abre o NetScope direto no lugar certo.
+- Avisam: quedas e retornos (internet, roteador, favoritos), aparelho desconhecido, conflito de IP, DHCP não
+  autorizado, fim da varredura com a janela em segundo plano e versão nova instalada.
+- Vários alertas de uma vez viram uma notificação só ("3 alertas na rede"), sem encher a tela.
+- Tudo configurável em Configurações → **Bandeja e notificações** (com botão de teste). Som e forma de exibir
+  seguem Configurações do Sistema → Notificações.
+
 ### Mais leve
 - O mapa ficou cerca de 3 vezes mais rápido: a parte parada (grade, ligações, grupos, aparelhos e nomes) é
   guardada como imagem e só é refeita quando algo muda; a cada quadro só é pintado o que se mexe.

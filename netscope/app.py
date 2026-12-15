@@ -25,6 +25,9 @@ from .pages.about import AboutPage
 from .update_ui import Updater, UpdateBar, should_auto_check
 from .pages.settings import SettingsPage
 from .sidebar import Sidebar
+from .tray import Tray
+from . import notifier
+from . import tray as traymod
 
 
 class Pill(QLabel):
@@ -266,6 +269,11 @@ class MainWindow(QMainWindow):
         self.map_page = MapPage(self)
         self.monitor_page = MonitorPage(self)
         self.monitor.event.connect(lambda ev: self.update_badge())
+        self.tray = Tray(self)  # ícone na bandeja do sistema + cliques das notificações
+        self.monitor.changed.connect(self.tray.changed)
+        self.monitor.event.connect(self.tray.changed)
+        self.updater.found.connect(self._notify_update_found)
+        self.updater.installed.connect(self._notify_update_installed)
         self.conn_page = ConnPage(self)
         self.diag_page = DiagPage(self)
         self.about_page = AboutPage(self)
@@ -336,7 +344,7 @@ class MainWindow(QMainWindow):
         key("Ctrl+E", lambda: self.export_hosts(self.scan_page.tree.visible_hosts(), "varredura"))
         key("Ctrl+T", self._test_conn)
         key("Ctrl+,", lambda: self.go("settings"))
-        key("Ctrl+Q", self.close)
+        key("Ctrl+Q", self.quit_app)
 
     def _focus_search(self):
         p = self.stack.currentWidget()
@@ -383,13 +391,67 @@ class MainWindow(QMainWindow):
     def _nav(self, key):
         self.go(key)
 
-    def update_badge(self):
-        """Número de alertas (erros e avisos) que chegaram desde a última visita à aba Monitor."""
-        if self.stack.currentWidget() is self.monitor_page:
-            self._mark_seen()
+    def unread_alerts(self):
+        """Alertas (erros e avisos) que chegaram desde a última visita à aba Monitor."""
         seen = store.settings().get("events_seen", 0)
-        n = sum(1 for ev in self.monitor.db.events(200) if ev["ts"] > seen and ev["level"] in ("error", "warn"))
+        return sum(1 for ev in self.monitor.db.events(200) if ev["ts"] > seen and ev["level"] in ("error", "warn"))
+
+    def update_badge(self):
+        if self.stack.currentWidget() is self.monitor_page and self.isVisible() and not self.isMinimized():
+            self._mark_seen()
+        n = self.unread_alerts()
         self.sidebar.set_badge("mon", (str(n) if n < 100 else "99+") if n else "")
+        tray = getattr(self, "tray", None)
+        if tray is not None:
+            tray.changed()
+
+    # ------------------------------------------------------------------ bandeja e notificações
+    def in_background(self):
+        """Janela escondida na bandeja, minimizada ou sem foco: hora de avisar por notificação."""
+        return not self.isVisible() or self.isMinimized() or not self.isActiveWindow()
+
+    def notify_scan_done(self, alive, new, gone, conflicts, stopped):
+        c = notifier.center()
+        asked, c.scan_requested = c.scan_requested, False
+        if stopped or not (asked or store.settings().get("notify_scan", True)) or not self.in_background():
+            return
+        def pl(n, one, many):
+            return f"{n} {one if n == 1 else many}"
+        parts = [pl(alive, "aparelho online", "aparelhos online")]
+        if new:
+            parts.append(pl(new, "novo", "novos"))
+        if gone:
+            parts.append(pl(gone, "sumiu", "sumiram"))
+        if conflicts:
+            parts.append(pl(conflicts, "conflito de IP", "conflitos de IP"))
+        c.send("Varredura concluída", " · ".join(parts), "critical" if conflicts else "normal",
+               [("default", "Abrir", "scan"), ("map", "Ver no mapa", "map")],
+               "network.error" if conflicts else "network", force=asked)
+
+    def _notify_update_found(self, info):
+        if not store.settings().get("notify_update", True) or not self.in_background():
+            return
+        if store.settings().get("auto_install", True) and info.get("asset_url"):
+            return  # vai baixar sozinho: avisa quando estiver instalada
+        notifier.center().send(f"NetScope {info.get('version')} disponível",
+                               "Uma versão nova pode ser baixada pelo próprio app.", "normal",
+                               [("default", "Ver", "about")], "x-netscope.update")
+
+    def _notify_update_installed(self, info, _path):
+        if not store.settings().get("notify_update", True):
+            return
+        notifier.center().send(f"NetScope {info.get('version')} instalado",
+                               "Reinicie o NetScope para usar a versão nova.", "normal",
+                               [("default", "Abrir", "about"), ("restart", "Reiniciar agora", "restart")],
+                               "x-netscope.update")
+
+    def quit_app(self):
+        """Sai de verdade (o fechar da janela pode só esconder na bandeja)."""
+        self._really_quit = True
+        if self.close():
+            QApplication.instance().quit()
+        else:
+            self._really_quit = False
 
     def _mark_seen(self):
         s = store.settings()
@@ -496,7 +558,15 @@ class MainWindow(QMainWindow):
         store.save_settings(s)
 
     def closeEvent(self, e):
-        if self.monitor.running and not getattr(self, "_really_quit", False):
+        quitting = getattr(self, "_really_quit", False)
+        if not quitting and self.tray.active() and traymod.close_to_tray():
+            # continua na bandeja (vigiando a rede, se o monitor estiver ligado)
+            e.ignore()
+            self.save_settings()
+            self.hide()
+            self.tray.closed_hint()
+            return
+        if self.monitor.running and not quitting:
             from scopekit.ui import MessageDialog
             d = MessageDialog(self, "Monitor ativo", "O monitor está vigiando a rede. Se fechar, os alertas param.",
                               "warn", "Minimizar mantém o NetScope rodando na barra de tarefas.",
@@ -515,6 +585,7 @@ class MainWindow(QMainWindow):
             self.scan_page.scan.stop()
         self.save_settings()
         super().closeEvent(e)
+        QApplication.instance().quit()
 
 
 def main():
@@ -530,7 +601,9 @@ def main():
     app.setWindowIcon(icons.app_icon())
     minimized = "--minimized" in sys.argv
     w = MainWindow(minimized)
-    if minimized:
+    if minimized and w.tray.active():
+        pass  # ao entrar no sistema: só o ícone na bandeja
+    elif minimized:
         w.showMinimized()
     else:
         w.show()

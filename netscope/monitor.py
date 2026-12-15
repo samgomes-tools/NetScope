@@ -177,7 +177,16 @@ class Monitor(QObject):
         ev = self.db.add_event(kind, level, title, detail, ip, mac)
         self.event.emit(ev)
         if notify and self.running:
-            notifier.notify(title, detail, "critical" if level == "error" else "normal")
+            targets = [("default", "Abrir", "mon"), ("mon", "Ver no Monitor", "mon")]
+            if ip and kind not in ("internet",):
+                targets.insert(1, ("host", "Ver o aparelho", ("host", ip)))
+            cat = {"ok": "network.connected", "error": "network.error"}.get(level, "network")
+            if kind == "novo":
+                cat = "device.added"
+            elif level == "error" and kind in ("favorito", "roteador", "internet"):
+                cat = "network.disconnected"
+            notifier.center().send(title, detail, "critical" if level == "error" else "normal", targets, cat,
+                                   group=True)
         return ev
 
     # ------------------------------------------------------------ pulso (1 min)
