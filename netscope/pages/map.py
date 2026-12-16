@@ -3,7 +3,7 @@ import bisect
 import math
 import os
 
-from PySide6.QtCore import Qt, QPointF, QRectF, QTimer, Signal, QVariantAnimation, QEasingCurve, QElapsedTimer
+from PySide6.QtCore import Qt, QPointF, QRect, QRectF, QTimer, Signal, QVariantAnimation, QEasingCurve, QElapsedTimer
 from PySide6.QtGui import QPainter, QPen, QColor, QFont, QPainterPath, QFontMetrics, QPixmap, QBrush
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QFileDialog, QButtonGroup,
                                QComboBox, QLabel)
@@ -219,7 +219,10 @@ class MapView(QWidget):
         self._clock = QElapsedTimer()                       # animação contínua (tráfego, pulsos)
         self._clock.start()
         self._tick = QTimer(self)
-        self._tick.setInterval(100)  # 10 quadros/s (~3/s fora de foco, parado minimizado ou escondido)
+        self._tick.setInterval(16)  # 60 quadros/s (30 em redes grandes), só o que se mexe; ~1/3 fora de foco
+        self._tick.setTimerType(Qt.PreciseTimer)
+        self._fr, self._fr_region = None, None
+        self._tracks_key, self._tracks_val = None, None
         self._tick.timeout.connect(self._on_tick)
         self._frames = 0
         self._sig_ver = 0           # muda quando os aparelhos mudam
@@ -337,9 +340,89 @@ class MapView(QWidget):
             self._tick.stop()
 
     def _on_tick(self):
+        """Um quadro da animação: só os retângulos dos pontinhos (onde estavam e para onde vão), das molduras de
+        alerta e do radar são redesenhados; o resto da tela fica como está. Assim dá para ter 60 quadros/s leves."""
         if sts.skip_frame(self):
             return
-        self.update()
+        if self._moving() or not self.hosts:
+            self._fr = None
+            self.update()
+            return
+        old = self._fr_region
+        self._fr = self._frame(self._clock.elapsed() / 1000.0)
+        self._fr_region = self._frame_region(self._fr)
+        # um retângulo só, que cobre o que se mexeu (antes e agora): o fundo vem da imagem guardada
+        r = old.united(self._fr_region) if old is not None else self._fr_region
+        if not r.isNull():
+            self.update(r)
+
+    def _tracks(self):
+        """Trajetos do tráfego e molduras de alerta, calculados uma vez por mudança (aparelhos, busca, tema...):
+        cada quadro só avança os pontinhos."""
+        P = theme.pal()
+        ist, icol = self._inet(P)
+        key = (self._sig_ver, self._geo_ver, self.kind, self.query, theme.current(), ist.get("online"), self.scale)
+        if self._tracks_key == key:
+            return self._tracks_val
+        geo = self._geometry()
+        match = self._match_fn()
+        k = max(1.0, 0.85 / max(self.scale, 0.1))  # com o mapa afastado o pontinho não some: ~2,2 px na tela
+        tracks = []
+        router = QPointF(0, 0)
+        if ist.get("online"):
+            tracks.append((_Poly([router - QPointF(0, 34), self.inet + QPointF(0, 22)]), 2.4, 0.0, icol, 2.6 * k))
+        accent = QColor(P["accent"])
+        for gi, gk, title, hub, main, devs in geo:
+            any_on = False
+            for ip, h, poly, di in devs:
+                ls = sts.link_state(h)
+                period = self.TRAFFIC.get(ls)
+                if h.conflict or not match(h) or period is None:
+                    continue
+                any_on = True
+                tracks.append((poly, period, (di * 0.37) % 1.0, sts.color(ls), 2.6 * k))
+            if any_on:
+                tracks.append((main, 2.2, (gi * 0.21) % 1.0, accent, 2.8 * k))
+        alerts = []
+        for ip, h in self.by_ip.items():
+            if h.conflict or sts.link_state(h) == sts.LAG:
+                alerts.append((self.point(ip), NODE, sts.color(sts.CONFLICT if h.conflict else sts.LAG),
+                               1.0 if match(h) else 0.22))
+        if self.gw is not None and sts.link_state(self.gw) == sts.LAG:
+            alerts.append((QPointF(0, 0), 60, sts.color(sts.LAG), 1.0))
+        self._tracks_key, self._tracks_val = key, (tracks, alerts)
+        # ritmo: 60 quadros/s em redes comuns; com muitas ligações animadas, 30 (continua suave e pesa metade)
+        self._tick.setInterval(16 if len(tracks) <= 30 else 33)
+        return tracks, alerts
+
+    def _frame(self, t):
+        """O que se mexe neste instante: (pontinhos, radar, pulso, molduras de alerta) em coordenadas do mapa."""
+        tracks, alerts = self._tracks()
+        dots = []
+        sin, pi = math.sin, math.pi
+        for poly, period, seed, col, r in tracks:
+            q = (t / period + seed) % 1.0
+            a = 0.95 * sin(pi * q)  # some perto das pontas (atrás dos ícones)
+            if a > 0.02:
+                dots.append((poly.at(q), r, col, a))
+        radar = (t / 2.0) % 1.0 if self._watching() else None
+        glow = 0.5 + 0.5 * math.cos(2 * pi * t / 1.2)
+        return dots, radar, glow, alerts
+
+    def _frame_region(self, fr):
+        dots, radar, glow, alerts = fr
+        sc, ox, oy = self.scale, self.off.x(), self.off.y()
+        x0 = y0 = 10 ** 9
+        x1 = y1 = -10 ** 9
+        items = [(pt, r + 2 / sc) for pt, r, _c, _a in dots] + [(pt, size / 2 + 11) for pt, size, _c, _o in alerts]
+        if radar is not None:
+            items.append((QPointF(0, 0), 36 + 110 + 3))
+        for pt, e in items:
+            x, y = pt.x(), pt.y()
+            x0, y0, x1, y1 = min(x0, x - e), min(y0, y - e), max(x1, x + e), max(y1, y + e)
+        if x1 < x0:
+            return QRect()
+        return QRect(int(ox + x0 * sc) - 2, int(oy + y0 * sc) - 2, int((x1 - x0) * sc) + 5, int((y1 - y0) * sc) + 5)
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -576,27 +659,23 @@ class MapView(QWidget):
         p.translate(self.off)
         p.scale(self.scale, self.scale)
         match = self._match_fn()
-        # pulso suave da moldura de alerta (ciclo de 1,2 s); parado quando as animações estão desligadas
-        t = self._clock.elapsed() / 1000.0
         animated = anim.enabled() and not self._moving()
-        glow = 0.5 + 0.5 * math.cos(2 * math.pi * t / 1.2) if anim.enabled() else 0.0
         if animated:
-            self._traffic(p, P, geo, match, t)
-        nodes = [(ip, h, NODE, False) for _g, _k, _t, _h, _m, devs in geo for ip, h, _poly, _d in devs]
-        if self.gw is not None:
+            fr = self._fr or self._frame(self._clock.elapsed() / 1000.0)
+            self._draw_frame(p, P, fr)
+        # aparelhos "vivos" (mouse, selecionado, surgindo): normalmente 0 a 2, então não percorre todos
+        live = {self.sel_ip} | {k for k, v in self.hover_amt.items() if v > 0.01}
+        if self._t < 1:
+            nodes = [(ip, h, NODE, False) for _g, _k, _t, _h, _m, devs in geo for ip, h, _poly, _d in devs]
+        else:
+            nodes = [(ip, self.by_ip[ip], NODE, False) for ip in live if ip in self.by_ip]
+        if self.gw is not None and (self._t < 1 or self.gw.ip in live):
             nodes.append((self.gw.ip, self.gw, 60, True))
         for ip, h, size, big in nodes:
             pt = QPointF(0, 0) if big else self.point(ip)
             op = 1.0 if (big or match(h)) else 0.22
             if self._is_live(h):
                 self._node(p, pt, h, size, big, 1.0 if big else self.appear(ip), op, live=True)
-            if glow > 0.05 and (h.conflict or sts.link_state(h) == sts.LAG):
-                col = sts.color(sts.CONFLICT if h.conflict else sts.LAG)
-                p.setOpacity(op * glow)
-                p.setPen(QPen(col, 3.0))
-                p.setBrush(Qt.NoBrush)
-                e = size / 2 + 9
-                p.drawRoundedRect(QRectF(pt.x() - e, pt.y() - e, 2 * e, 2 * e), 11, 11)
         p.setOpacity(1.0)
         p.restore()
 
@@ -609,46 +688,28 @@ class MapView(QWidget):
         mon = getattr(self.win, "monitor", None)
         return scanning or bool(mon and mon.running)
 
-    def _traffic(self, p, P, geo, match, t):
-        """Movimento que mostra o que está acontecendo: um pontinho por ligação que responde, na velocidade do
-        ping (quem não pinga ou caiu fica parado), e o anel de radar no roteador enquanto varre/vigia a rede."""
-        router = QPointF(0, 0)
-        if self._watching():  # radar só quando a rede está sendo varrida ou vigiada pelo monitor
-            ph = (t / 2.0) % 1.0
+    def _draw_frame(self, p, P, fr):
+        """Desenha o quadro calculado em _frame (o painter já está nas coordenadas do mapa)."""
+        dots, radar, glow, alerts = fr
+        if radar is not None:  # radar só quando a rede está sendo varrida ou vigiada pelo monitor
             c = QColor(P["accent"])
-            c.setAlphaF(0.3 * (1 - ph))
+            c.setAlphaF(0.3 * (1 - radar))
             p.setPen(QPen(c, 2))
             p.setBrush(Qt.NoBrush)
-            p.drawEllipse(router, 36 + ph * 110, 36 + ph * 110)
+            p.drawEllipse(QPointF(0, 0), 36 + radar * 110, 36 + radar * 110)
         p.setPen(Qt.NoPen)
-
-        k = max(1.0, 0.85 / max(self.scale, 0.1))  # com o mapa afastado o pontinho não some: ~2,2 px na tela
-
-        def dot(poly, period, seed, col, r=2.6):
-            r *= k
-            q = (t / period + seed) % 1.0
+        for pt, r, col, a in dots:
             cc = QColor(col)
-            cc.setAlphaF(0.95 * math.sin(math.pi * q))  # some perto das pontas (atrás dos ícones)
+            cc.setAlphaF(a)
             p.setBrush(cc)
-            p.drawEllipse(poly.at(q), r, r)
-
-        ist, icol = self._inet(P)
-        if ist.get("online"):
-            dot(_Poly([router - QPointF(0, 34), self.inet + QPointF(0, 22)]), 2.4, 0.0, icol)
-        accent = QColor(P["accent"])
-        for gi, gk, title, hub, main, devs in geo:
-            any_on = False
-            for ip, h, poly, di in devs:
-                if h.conflict or not match(h):
-                    continue
-                ls = sts.link_state(h)
-                period = self.TRAFFIC.get(ls)
-                if period is None:
-                    continue
-                any_on = True
-                dot(poly, period, (di * 0.37) % 1.0, sts.color(ls))
-            if any_on:
-                dot(main, 2.2, (gi * 0.21) % 1.0, accent, 2.8)
+            p.drawEllipse(pt, r, r)
+        p.setBrush(Qt.NoBrush)
+        for pt, size, col, op in alerts:  # moldura de alerta pulsando suave (ciclo de 1,2 s)
+            p.setOpacity(op * glow)
+            p.setPen(QPen(col, 3.0))
+            e = size / 2 + 9
+            p.drawRoundedRect(QRectF(pt.x() - e, pt.y() - e, 2 * e, 2 * e), 11, 11)
+        p.setOpacity(1.0)
 
     def _grid(self, p, P):
         """Grade de pontos como textura (um quadradinho repetido): muito mais leve que pintar ponto a ponto."""

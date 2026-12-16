@@ -63,3 +63,12 @@ def test_status_icon():
     for st in (None, "ok", "warn", "error", "busy"):
         ic = tray.status_icon(st)
         assert not ic.isNull() and ic.availableSizes()
+
+
+def test_animations_toggle_live():
+    """Configurações → Animações: desligar vale na hora (sem reiniciar)."""
+    from scopekit import anim, theme
+    theme.set_animations(False)
+    assert not anim.enabled() and anim.duration(200) == 0
+    theme.set_animations(True)
+    assert anim.enabled() == (theme.kde_info()["anim"] > 0)

@@ -85,7 +85,7 @@ class SettingsPage(QScrollArea):
 
         # ---- aparência
         v, f = card("Aparência")
-        self.orig_look = {k: s.get(k, d) for k, d in (("theme", "auto"), ("kde_accent", True), ("animations", True))}
+        self.orig_look = {k: s.get(k, d) for k, d in (("theme", "auto"), ("kde_accent", True))}
         self.theme_cb = QComboBox()
         for key, name in theme.NAMES.items():
             self.theme_cb.addItem(name, key)
@@ -99,10 +99,13 @@ class SettingsPage(QScrollArea):
         self.accent = QCheckBox("Usar a cor de destaque do Plasma")
         self.accent.setChecked(bool(self.orig_look["kde_accent"]))
         f.row("Cores", self.accent)
-        self.anims = QCheckBox("Animações (seguem a velocidade definida no Plasma)")
-        self.anims.setChecked(bool(self.orig_look["animations"]))
-        f.row("Movimento", self.anims,
-              hint="As animações estão desligadas nas configurações do Plasma." if kde["anim"] == 0 else None)
+        self.anims = QCheckBox("Mostrar animações")
+        self.anims.setChecked(bool(s.get("animations", True)))
+        self.anims.toggled.connect(self._save_anims)
+        f.row("Animações", self.anims,
+              hint="Tráfego e alertas no mapa, brilho nas linhas que mudam, troca de páginas e diálogos. "
+                   "Desligue se o PC estiver lento; vale na hora."
+                   + (" Obs.: as animações estão desligadas nas configurações do Plasma." if kde["anim"] == 0 else ""))
         self.restart_bar = QWidget()
         self.restart_bar.setObjectName("Updatebar")
         self.restart_bar.setAttribute(Qt.WA_StyledBackground, True)
@@ -114,8 +117,7 @@ class SettingsPage(QScrollArea):
         v.addWidget(self.restart_bar)
         for w in (self.theme_cb,):
             w.currentIndexChanged.connect(self._save_look)
-        for w in (self.accent, self.anims):
-            w.toggled.connect(self._save_look)
+        self.accent.toggled.connect(self._save_look)
 
         # ---- janela
         v, f = card("Janela")
@@ -228,6 +230,7 @@ class SettingsPage(QScrollArea):
         self.side_vis.setChecked(w.sidebar.isVisible() or s.get("sidebar", True))
         self.side_compact.setChecked(w.sidebar.compact)
         self.autostart.setChecked(bool(s.get("autostart", False)))
+        self.anims.setChecked(bool(s.get("animations", True)))
         self.map_kind.setCurrentIndex(max(0, self.map_kind.findData(w.map_page.view.kind)))
         self.map_group.setCurrentIndex(max(0, self.map_group.findData(w.map_page.view.mode)))
         self.map_legend.setChecked(bool(w.map_page.view.legend_on))
@@ -309,8 +312,7 @@ class SettingsPage(QScrollArea):
         self.inst.setEnabled(self.auto.isChecked())
 
     def _save_look(self, *_):
-        new = {"theme": self.theme_cb.currentData(), "kde_accent": self.accent.isChecked(),
-               "animations": self.anims.isChecked()}
+        new = {"theme": self.theme_cb.currentData(), "kde_accent": self.accent.isChecked()}
         s = store.settings()
         s.update(new)
         store.save_settings(s)
@@ -320,6 +322,17 @@ class SettingsPage(QScrollArea):
             anim.fade_in(self.restart_bar, anim.LONG)
         elif not changed:
             self.restart_bar.hide()
+
+    def _save_anims(self, on):
+        if self._busy:
+            return
+        self._set("animations", on)
+        theme.set_animations(on)
+        view = self.win.map_page.view
+        view._fr = view._fr_region = None
+        view._update_ticker()   # o mapa para (ou volta) de animar na hora
+        view.update()
+        self.win.toast("Animações ligadas" if on else "Animações desligadas")
 
     def _restart(self):
         from ..update_ui import restart_app

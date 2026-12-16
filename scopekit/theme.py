@@ -228,6 +228,12 @@ def is_breeze():
     return current().startswith("breeze")
 
 
+def set_animations(on):
+    """Liga/desliga as animações na hora (sem reiniciar), respeitando a velocidade do Plasma."""
+    current()
+    _state["anim"] = kde_info()["anim"] if on else 0.0
+
+
 def animation_factor():
     current()
     return _state["anim"]

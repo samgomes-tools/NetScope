@@ -21,9 +21,13 @@
 - **Mapa:** um pontinho de "tráfego" corre em cada ligação de aparelho que responde (rápido no verde, mais
   lento no ping médio, bem lento no ping alto; quem não pinga ou caiu fica parado), anel de radar saindo do
   roteador só enquanto a rede é varrida ou vigiada pelo monitor, moldura dos alertas (ping alto, conflito de IP) pulsando suave e aparelho sob o mouse crescendo de
-  leve. Tudo a 10 quadros/s por cima da imagem guardada (~3/s fora de foco, parado se minimizado).
+  leve. Movimento fluido a 60 quadros/s (30 em redes com mais de 30 ligações animadas): cada quadro só
+  redesenha a área onde algo se mexeu, por cima da imagem guardada (~1/3 do ritmo fora de foco, parado se
+  minimizado).
 - **Barra lateral e diálogos:** destaque do mouse e abertura de diálogos com transição curta.
-- Mesmo assim o uso de CPU parado fica abaixo de 3% (lista 0,4%, mapa animado com 60 aparelhos 2,6%).
+- **Desligar as animações:** Configurações → Aparência → **Animações** ("Mostrar animações"). Vale na hora,
+  sem reiniciar.
+- Mesmo assim o uso de CPU fica baixo (lista 0,4%; mapa animado ~3–5% de um núcleo numa rede de casa).
 
 ### Abre em modo janela
 - O NetScope não abre mais ocupando a tela toda: abre como janela, centralizado, com tamanho que cabe na
