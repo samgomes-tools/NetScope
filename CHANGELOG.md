@@ -20,7 +20,7 @@
 - **Troca de página:** esmaecimento rápido (0,16 s), a partir de uma só "foto" da página antiga.
 - **Mapa:** um pontinho de "tráfego" corre em cada ligação de aparelho que responde (rápido no verde, mais
   lento no ping médio, bem lento no ping alto; quem não pinga ou caiu fica parado), anel de radar saindo do
-  roteador, moldura dos alertas (ping alto, conflito de IP) pulsando suave e aparelho sob o mouse crescendo de
+  roteador só enquanto a rede é varrida ou vigiada pelo monitor, moldura dos alertas (ping alto, conflito de IP) pulsando suave e aparelho sob o mouse crescendo de
   leve. Tudo a 10 quadros/s por cima da imagem guardada (~3/s fora de foco, parado se minimizado).
 - **Barra lateral e diálogos:** destaque do mouse e abertura de diálogos com transição curta.
 - Mesmo assim o uso de CPU parado fica abaixo de 3% (lista 0,4%, mapa animado com 60 aparelhos 2,6%).

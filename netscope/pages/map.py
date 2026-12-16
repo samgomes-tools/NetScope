@@ -603,16 +603,23 @@ class MapView(QWidget):
     # velocidade do "tráfego" (segundos para atravessar a ligação): quanto pior o ping, mais devagar
     TRAFFIC = {sts.OK: 2.0, sts.SLOW: 3.6, sts.LAG: 6.0}
 
+    def _watching(self):
+        sp = getattr(self.win, "scan_page", None)
+        scanning = bool(sp and sp.scan and sp.scan.thread and sp.scan.thread.is_alive())
+        mon = getattr(self.win, "monitor", None)
+        return scanning or bool(mon and mon.running)
+
     def _traffic(self, p, P, geo, match, t):
-        """Movimento simples: anel de radar saindo do roteador e um pontinho por ligação ativa
-        (internet, roteador -> grupo, grupo -> aparelho). Quem não pinga ou caiu fica sem pontinho."""
+        """Movimento que mostra o que está acontecendo: um pontinho por ligação que responde, na velocidade do
+        ping (quem não pinga ou caiu fica parado), e o anel de radar no roteador enquanto varre/vigia a rede."""
         router = QPointF(0, 0)
-        ph = (t / 3.0) % 1.0
-        c = QColor(P["accent"])
-        c.setAlphaF(0.28 * (1 - ph))
-        p.setPen(QPen(c, 2))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(router, 36 + ph * 110, 36 + ph * 110)
+        if self._watching():  # radar só quando a rede está sendo varrida ou vigiada pelo monitor
+            ph = (t / 2.0) % 1.0
+            c = QColor(P["accent"])
+            c.setAlphaF(0.3 * (1 - ph))
+            p.setPen(QPen(c, 2))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(router, 36 + ph * 110, 36 + ph * 110)
         p.setPen(Qt.NoPen)
 
         k = max(1.0, 0.85 / max(self.scale, 0.1))  # com o mapa afastado o pontinho não some: ~2,2 px na tela
