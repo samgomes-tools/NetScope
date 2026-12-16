@@ -86,13 +86,25 @@ class SideItem(QAbstractButton):
         self.badge = ""
         self.current = False
         self._hover = 0.0
+        self._ha = QVariantAnimation(self)
+        self._ha.setEasingCurve(QEasingCurve.OutCubic)
+        self._ha.valueChanged.connect(lambda v: (setattr(self, "_hover", float(v)), self.update()))
 
     def sizeHint(self):
         return QSize(EXPANDED - 16, ITEM_H)
 
     def _animate_hover(self, end):
-        self._hover = end  # destaque do mouse imediato (sem animação: mais leve)
-        self.update()
+        """Destaque do mouse acende/apaga rápido (só este item é repintado)."""
+        d = anim.duration(120)
+        self._ha.stop()
+        if d <= 0:
+            self._hover = end
+            self.update()
+            return
+        self._ha.setDuration(d)
+        self._ha.setStartValue(self._hover)
+        self._ha.setEndValue(end)
+        self._ha.start()
 
     def enterEvent(self, e):
         self._animate_hover(1.0)

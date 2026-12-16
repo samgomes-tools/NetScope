@@ -219,7 +219,7 @@ class MapView(QWidget):
         self._clock = QElapsedTimer()                       # animação contínua (tráfego, pulsos)
         self._clock.start()
         self._tick = QTimer(self)
-        self._tick.setInterval(600)  # só para piscar os alertas (ping alto, conflito); parado se não houver
+        self._tick.setInterval(150)  # só para o pulso dos alertas (ping alto, conflito); parado se não houver
         self._tick.timeout.connect(self._on_tick)
         self._frames = 0
         self._sig_ver = 0           # muda quando os aparelhos mudam
@@ -234,6 +234,7 @@ class MapView(QWidget):
         self.f_big.setWeight(QFont.DemiBold)
         self.f_group.setWeight(QFont.DemiBold)
         self.hover_amt = {}
+        self._hover_anims = {}
         self.ctl = [_RoundButton(self, "+", "Aproximar (+)", lambda: self.zoom(1.25)),
                     _RoundButton(self, "−", "Afastar (−)", lambda: self.zoom(0.8)),
                     _RoundButton(self, "⤢", "Mostrar o mapa inteiro (0)", self.reset_view)]
@@ -579,7 +580,9 @@ class MapView(QWidget):
         p.translate(self.off)
         p.scale(self.scale, self.scale)
         match = self._match_fn()
-        on = anim.enabled() and (self._clock.elapsed() // 600) % 2 == 0  # pisca: 0,6 s aceso, 0,6 s apagado
+        # pulso suave da moldura de alerta (ciclo de 1,2 s); parado quando as animações estão desligadas
+        t = self._clock.elapsed() / 1000.0
+        glow = 0.5 + 0.5 * math.cos(2 * math.pi * t / 1.2) if anim.enabled() else 0.0
         nodes = [(ip, h, NODE, False) for _g, _k, _t, _h, _m, devs in geo for ip, h, _poly, _d in devs]
         if self.gw is not None:
             nodes.append((self.gw.ip, self.gw, 60, True))
@@ -588,9 +591,9 @@ class MapView(QWidget):
             op = 1.0 if (big or match(h)) else 0.22
             if self._is_live(h):
                 self._node(p, pt, h, size, big, 1.0 if big else self.appear(ip), op, live=True)
-            if on and (h.conflict or sts.link_state(h) == sts.LAG):
+            if glow > 0.05 and (h.conflict or sts.link_state(h) == sts.LAG):
                 col = sts.color(sts.CONFLICT if h.conflict else sts.LAG)
-                p.setOpacity(op)
+                p.setOpacity(op * glow)
                 p.setPen(QPen(col, 3.0))
                 p.setBrush(Qt.NoBrush)
                 e = size / 2 + 9
@@ -858,11 +861,28 @@ class MapView(QWidget):
         return best
 
     def _set_hover(self, ip):
+        """O aparelho sob o mouse cresce um pouco (120 ms); só ele é redesenhado, o resto vem da imagem guardada."""
         old = self.hover_ip
         self.hover_ip = ip
+        d = anim.duration(120)
         for key, end in ((old, 0.0), (ip, 1.0)):
-            if key:
+            if not key:
+                continue
+            a = self._hover_anims.pop(key, None)
+            if a is not None:
+                a.stop()
+            if d <= 0:
                 self.hover_amt[key] = end
+                continue
+            a = QVariantAnimation(self)
+            a.setDuration(d)
+            a.setStartValue(self.hover_amt.get(key, 0.0))
+            a.setEndValue(end)
+            a.setEasingCurve(QEasingCurve.OutCubic)
+            a.valueChanged.connect(lambda v, k=key: (self.hover_amt.__setitem__(k, float(v)), self.update()))
+            a.finished.connect(lambda k=key, a=a: self._hover_anims.get(k) is a and self._hover_anims.pop(k))
+            self._hover_anims[key] = a
+            a.start()
         self.update()
 
     def mousePressEvent(self, e):

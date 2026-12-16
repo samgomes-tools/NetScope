@@ -1,9 +1,9 @@
 """Componentes visuais comuns: botões, rótulos, diálogo base e mensagens."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget,
                                QFrame, QLayout)
 
-from . import theme
+from . import theme, anim
 
 
 def tx(text):
@@ -119,7 +119,13 @@ class ScopeDialog(QDialog):
         self.foot.addStretch(1)
         root.addWidget(foot)
         self.ok = None
+        self._shown = False
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not self._shown:  # o conteúdo surge rápido ao abrir (uma vez, e só o miolo do diálogo)
+            self._shown = True
+            QTimer.singleShot(0, lambda: anim.fade_in(self._inner, 150))
 
     def add_buttons(self, ok_text="OK", kind="green", cancel_text="CANCELAR"):
         if cancel_text:

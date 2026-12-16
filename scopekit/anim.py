@@ -5,7 +5,7 @@ no Plasma, deslizar até "Instantânea" desliga as animações aqui também. O a
 preferências. As curvas são as do Kirigami (OutCubic / InOutQuad) e as durações, as do Breeze
 (curta 150 ms, longa 250 ms).
 """
-from PySide6.QtCore import (Qt, QEasingCurve, QPropertyAnimation, QPoint, QRect, QTimer,
+from PySide6.QtCore import (Qt, QEasingCurve, QPropertyAnimation, QVariantAnimation, QPoint, QRect, QTimer,
                             QAbstractAnimation, QEvent)
 from PySide6.QtWidgets import QWidget, QStackedWidget, QGraphicsOpacityEffect
 
@@ -139,11 +139,79 @@ def slide_close(widget, ms=SHORT):
 
 
 # ------------------------------------------------------------------ troca de páginas
-class AnimatedStack(QStackedWidget):
-    """Pilha de páginas com troca imediata.
+class _FadeOut(QWidget):
+    """Foto da página antiga por cima da nova, sumindo: a nova aparece por baixo já pronta."""
 
-    A versão anterior deslizava as páginas a partir de duas "fotos" da página inteira (grab), o que custava caro
-    a cada clique com listas grandes e o mapa. Ficou só a troca direta, que é a mais leve."""
+    def __init__(self, parent, pix):
+        super().__init__(parent)
+        self.pix = pix
+        self.k = 1.0
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setGeometry(parent.rect())
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QPainter
+        p = QPainter(self)
+        p.setOpacity(self.k)
+        p.drawPixmap(0, 0, self.pix)
+        p.end()
+
+
+class AnimatedStack(QStackedWidget):
+    """Pilha de páginas com troca em esmaecimento rápido (como as Configurações do Sistema do Plasma).
+
+    Leve: tira UMA foto da página antiga e a apaga por cima da nova, em PAGE_MS. Sem deslizar e sem
+    fotografar a página nova (que é a parte cara com listas grandes e o mapa)."""
+    PAGE_MS = 160
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._ov = None
+        self._a = None
+
+    def setCurrentWidget(self, w):
+        old = self.currentWidget()
+        d = duration(self.PAGE_MS)
+        if old is None or old is w or not self.isVisible() or d <= 0:
+            return super().setCurrentWidget(w)
+        self._finish()
+        pix = old.grab()
+        super().setCurrentWidget(w)
+        ov = _FadeOut(self, pix)
+        ov.show()
+        ov.raise_()
+        a = QVariantAnimation(self)
+        a.setDuration(d)
+        a.setStartValue(1.0)
+        a.setEndValue(0.0)
+        a.setEasingCurve(QEasingCurve.OutQuad)
+
+        def step(v):
+            ov.k = float(v)
+            ov.update()
+        a.valueChanged.connect(step)
+        a.finished.connect(self._finish)
+        self._ov, self._a = ov, a
+        a.start()
+
+    def setCurrentIndex(self, i):
+        w = self.widget(i)
+        if w is not None:
+            self.setCurrentWidget(w)
+
+    def _finish(self):
+        if self._a is not None:
+            self._a.stop()
+            self._a.deleteLater()
+            self._a = None
+        if self._ov is not None:
+            self._ov.hide()
+            self._ov.deleteLater()
+            self._ov = None
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._finish()
 
 
 # ------------------------------------------------------------------ indicador de aba

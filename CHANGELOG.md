@@ -14,6 +14,15 @@
   destaque do mouse sem animação.
 - Mapa: desenho de cada quadro cerca de 4 vezes mais rápido; a legenda fica guardada junto com a imagem.
 
+### Animações só onde ajudam (e leves)
+- **Lista:** um aparelho recém-encontrado ou que muda de estado ganha um brilho na linha, na cor do estado
+  (azul: novo, vermelho: ping alto, cinza: caiu…), que some em 1,5 s. Dá para ver na hora o que mudou.
+- **Troca de página:** esmaecimento rápido (0,16 s), a partir de uma só "foto" da página antiga.
+- **Mapa:** a moldura dos alertas (ping alto, conflito de IP) pulsa suave; o aparelho sob o mouse cresce
+  de leve; reorganizar e zoom continuam com transição.
+- **Barra lateral e diálogos:** destaque do mouse e abertura de diálogos com transição curta.
+- Mesmo assim o uso de CPU parado fica abaixo de 2% (lista 0,4%, mapa com alertas 1,4%).
+
 ### Abre em modo janela
 - O NetScope não abre mais ocupando a tela toda: abre como janela, centralizado, com tamanho que cabe na
   tela (cerca de 80% da área livre, até 1280×800) e lembra a posição e o tamanho da última vez, se couberem.

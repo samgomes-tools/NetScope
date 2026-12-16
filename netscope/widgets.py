@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QStyleOptionViewItem
                                QScrollArea, QGridLayout, QHeaderView, QAbstractItemView, QLayout, QMenu, QFrame)
 
 from . import status as sts
+from scopekit import anim, theme
 from scopekit.ui import btn, label, section, clear_layout, tx
 from . import icons
 from .scanner import sort_key
@@ -179,6 +180,11 @@ class HostTree(QTreeWidget):
         self.hosts = {}
         self._sig = {}
         self._states = {}
+        # brilho na linha de um aparelho recém-encontrado ou que mudou de estado (some em FLASH_S segundos)
+        self._flash = {}          # ip -> (início, cor)
+        self._flash_t = QTimer(self)
+        self._flash_t.setInterval(60)
+        self._flash_t.timeout.connect(self._flash_tick)
         self.filter_fn = None
         self.search = ""
         self.itemSelectionChanged.connect(self._sel)
@@ -284,7 +290,42 @@ class HostTree(QTreeWidget):
             self.setCurrentItem(it)
             self.contextRequested.emit(h, self.viewport().mapToGlobal(pos))
 
+    # ---------------------------------------------------------------- brilho nas linhas
+    FLASH_S = 1.5
+
+    def _start_flash(self, ip, col):
+        if not anim.enabled() or not self.isVisible():
+            return
+        self._flash[ip] = (time.monotonic(), col)
+        if not self._flash_t.isActive():
+            self._flash_t.start()
+
+    def _flash_tick(self):
+        now = time.monotonic()
+        for ip, (t0, _c) in list(self._flash.items()):
+            if now - t0 > self.FLASH_S:
+                del self._flash[ip]
+            it = self.items.get(ip)
+            if it is not None:
+                r = self.visualItemRect(it)
+                if r.isValid():
+                    self.viewport().update(0, r.y(), self.viewport().width(), r.height())
+        if not self._flash:
+            self._flash_t.stop()
+
+    def drawRow(self, p, opt, idx):
+        super().drawRow(p, opt, idx)
+        if self._flash:  # véu colorido por cima da linha, que vai sumindo
+            f = self._flash.get(idx.siblingAtColumn(0).data(Qt.UserRole))
+            if f is not None:
+                k = 1.0 - (time.monotonic() - f[0]) / self.FLASH_S
+                if k > 0:
+                    c = QColor(f[1])
+                    c.setAlphaF(0.30 * k * k)  # acende forte e apaga devagar
+                    p.fillRect(0, opt.rect.y(), self.viewport().width(), opt.rect.height(), c)
+
     def clear_hosts(self):
+        self._flash.clear()
         self.clear()
         self.items.clear()
         self.hosts.clear()
@@ -309,6 +350,11 @@ class HostTree(QTreeWidget):
             it.setData(0, Qt.UserRole, h.ip)
         st = host_state(h)
         ast = sts.state(h)
+        prev = self._states.get(h.ip)
+        if new:
+            self._start_flash(h.ip, QColor(theme.pal()["accent"]))
+        elif prev is not None and prev != ast:
+            self._start_flash(h.ip, sts.color(ast))
         it.setIcon(C_STATUS, icons.dot_icon(st))
         it.setData(C_STATUS, ROLE_STATE, ast)
         self._states[h.ip] = ast
