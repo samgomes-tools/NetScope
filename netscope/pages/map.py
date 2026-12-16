@@ -219,7 +219,7 @@ class MapView(QWidget):
         self._clock = QElapsedTimer()                       # animação contínua (tráfego, pulsos)
         self._clock.start()
         self._tick = QTimer(self)
-        self._tick.setInterval(150)  # só para o pulso dos alertas (ping alto, conflito); parado se não houver
+        self._tick.setInterval(100)  # 10 quadros/s (~3/s fora de foco, parado minimizado ou escondido)
         self._tick.timeout.connect(self._on_tick)
         self._frames = 0
         self._sig_ver = 0           # muda quando os aparelhos mudam
@@ -330,7 +330,7 @@ class MapView(QWidget):
         return self.gw if self.gw is not None and self.gw.ip == ip else None
 
     def _update_ticker(self):
-        want = self.isVisible() and anim.enabled() and bool(self.hosts) and self._blinks()
+        want = self.isVisible() and anim.enabled() and bool(self.hosts)
         if want and not self._tick.isActive():
             self._tick.start()
         elif not want and self._tick.isActive():
@@ -479,10 +479,6 @@ class MapView(QWidget):
         """Aparelho pintado a cada quadro: só o selecionado, o do mouse e os que estão surgindo."""
         return h.ip == self.sel_ip or self.hover_amt.get(h.ip, 0.0) > 0.01 or self.appear(h.ip) < 1
 
-    def _blinks(self):
-        """Há alerta (ping alto ou conflito de IP) para piscar? Só então o mapa redesenha sozinho."""
-        return any(h.conflict or sts.link_state(h) == sts.LAG for h in self.hosts)
-
     def _inet(self, P):
         mon = getattr(self.win, "monitor", None)
         ist = (mon.inet if mon else {}) or {}
@@ -574,7 +570,7 @@ class MapView(QWidget):
         p.restore()
 
     def _paint_live(self, p, P, geo):
-        """Por cima da imagem guardada: aparelhos sob o mouse/selecionados/surgindo e o piscar dos alertas."""
+        """Por cima da imagem guardada: tráfego, aparelhos sob o mouse/selecionados/surgindo e o pulso dos alertas."""
         p.setRenderHint(QPainter.Antialiasing)
         p.save()
         p.translate(self.off)
@@ -582,7 +578,10 @@ class MapView(QWidget):
         match = self._match_fn()
         # pulso suave da moldura de alerta (ciclo de 1,2 s); parado quando as animações estão desligadas
         t = self._clock.elapsed() / 1000.0
+        animated = anim.enabled() and not self._moving()
         glow = 0.5 + 0.5 * math.cos(2 * math.pi * t / 1.2) if anim.enabled() else 0.0
+        if animated:
+            self._traffic(p, P, geo, match, t)
         nodes = [(ip, h, NODE, False) for _g, _k, _t, _h, _m, devs in geo for ip, h, _poly, _d in devs]
         if self.gw is not None:
             nodes.append((self.gw.ip, self.gw, 60, True))
@@ -600,6 +599,49 @@ class MapView(QWidget):
                 p.drawRoundedRect(QRectF(pt.x() - e, pt.y() - e, 2 * e, 2 * e), 11, 11)
         p.setOpacity(1.0)
         p.restore()
+
+    # velocidade do "tráfego" (segundos para atravessar a ligação): quanto pior o ping, mais devagar
+    TRAFFIC = {sts.OK: 2.0, sts.SLOW: 3.6, sts.LAG: 6.0}
+
+    def _traffic(self, p, P, geo, match, t):
+        """Movimento simples: anel de radar saindo do roteador e um pontinho por ligação ativa
+        (internet, roteador -> grupo, grupo -> aparelho). Quem não pinga ou caiu fica sem pontinho."""
+        router = QPointF(0, 0)
+        ph = (t / 3.0) % 1.0
+        c = QColor(P["accent"])
+        c.setAlphaF(0.28 * (1 - ph))
+        p.setPen(QPen(c, 2))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(router, 36 + ph * 110, 36 + ph * 110)
+        p.setPen(Qt.NoPen)
+
+        k = max(1.0, 0.85 / max(self.scale, 0.1))  # com o mapa afastado o pontinho não some: ~2,2 px na tela
+
+        def dot(poly, period, seed, col, r=2.6):
+            r *= k
+            q = (t / period + seed) % 1.0
+            cc = QColor(col)
+            cc.setAlphaF(0.95 * math.sin(math.pi * q))  # some perto das pontas (atrás dos ícones)
+            p.setBrush(cc)
+            p.drawEllipse(poly.at(q), r, r)
+
+        ist, icol = self._inet(P)
+        if ist.get("online"):
+            dot(_Poly([router - QPointF(0, 34), self.inet + QPointF(0, 22)]), 2.4, 0.0, icol)
+        accent = QColor(P["accent"])
+        for gi, gk, title, hub, main, devs in geo:
+            any_on = False
+            for ip, h, poly, di in devs:
+                if h.conflict or not match(h):
+                    continue
+                ls = sts.link_state(h)
+                period = self.TRAFFIC.get(ls)
+                if period is None:
+                    continue
+                any_on = True
+                dot(poly, period, (di * 0.37) % 1.0, sts.color(ls))
+            if any_on:
+                dot(main, 2.2, (gi * 0.21) % 1.0, accent, 2.8)
 
     def _grid(self, p, P):
         """Grade de pontos como textura (um quadradinho repetido): muito mais leve que pintar ponto a ponto."""
